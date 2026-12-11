@@ -8,6 +8,8 @@ import {
   formatMonthLong,
   formatShortDate,
   defaultDateForMonth,
+  getTodayISO,
+  toISODate,
   parseGermanAmount,
   escapeHtml,
   roundCents,
@@ -159,7 +161,17 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
   // ========================================================================
   // 1. Quick-Entry & Edit Transaction Sheet (with Custom iPhone Numpad!)
   // ========================================================================
-  function openTransactionSheet({ snapshot, editTx = null, defaultType = 'expense', defaultCategoryId = null, defaultFromId = null, defaultToId = null, defaultAmount = null }) {
+  function openTransactionSheet({
+    snapshot,
+    editTx = null,
+    defaultType = 'expense',
+    defaultCategoryId = null,
+    defaultFromId = null,
+    defaultToId = null,
+    defaultAmount = null,
+    defaultNote = '',
+    defaultDate = null,
+  }) {
     const activeCats = snapshot.categories.map((s) => s.category);
     const statMap = new Map(snapshot.categories.map((s) => [s.category.id, s]));
     const privacy = store.state.settings.privacyMode;
@@ -175,8 +187,8 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
       : (defaultCategoryId || activeCats[1]?.id || activeCats[0]?.id || null);
     let fromCatId = editTx?.fromCategoryId || defaultFromId || activeCats.find((c) => c.id === 'cat_puffer')?.id || activeCats[0]?.id || null;
     let toCatId = editTx?.toCategoryId || defaultToId || activeCats.find((c) => c.id !== fromCatId)?.id || activeCats[0]?.id || null;
-    let txDate = editTx ? editTx.date : defaultDateForMonth(snapshot.monthKey);
-    let txNote = editTx ? (editTx.note || '') : '';
+    let txDate = editTx ? editTx.date : (defaultDate || defaultDateForMonth(snapshot.monthKey));
+    let txNote = editTx ? (editTx.note || '') : (defaultNote || '');
 
     const isEdit = Boolean(editTx);
     const bounds = getMonthBounds(store.state);
@@ -289,16 +301,30 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
 
         ${selectorHtml}
 
+        ${(() => {
+          const todayIso = getTodayISO();
+          const yd = new Date();
+          yd.setDate(yd.getDate() - 1);
+          const yestIso = toISODate(yd);
+          const showQuickDate = todayIso >= dateMin && todayIso <= dateMax;
+          return `
         <div class="field-row-2">
           <div class="field">
-            <label class="field-label" for="tx-date-input">Datum</label>
+            <div class="field-label">
+              <label for="tx-date-input">Datum</label>
+              ${showQuickDate ? `<span class="date-quick-pills">
+                <button type="button" class="date-quick-pill ${txDate === todayIso ? 'is-active' : ''}" data-quick-date="${todayIso}">Heute</button>
+                ${yestIso >= dateMin ? `<button type="button" class="date-quick-pill ${txDate === yestIso ? 'is-active' : ''}" data-quick-date="${yestIso}">Gestern</button>` : ''}
+              </span>` : ''}
+            </div>
             <input id="tx-date-input" type="date" class="input" min="${dateMin}" max="${dateMax}" style="padding:10px 11px;" value="${escapeHtml(txDate)}" />
           </div>
           <div class="field">
             <label class="field-label" for="tx-note-input">Notiz</label>
             <input id="tx-note-input" type="text" class="input" style="padding:10px 11px;" placeholder="${txType === 'transfer' ? 'z. B. Werkstatt ausgleichen' : 'z. B. REWE, Tanken…'}" value="${escapeHtml(txNote)}" />
           </div>
-        </div>
+        </div>`;
+        })()}
         ${(() => {
           const chips = getQuickNoteChips(store.state.transactions, txType, selectedCatId);
           if (chips.length === 0) return '';
@@ -360,6 +386,13 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
 
       body.querySelector('#tx-date-input')?.addEventListener('change', (e) => {
         txDate = e.target.value;
+      });
+
+      body.querySelectorAll('[data-quick-date]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          txDate = btn.getAttribute('data-quick-date');
+          renderInner(panel);
+        });
       });
 
       body.querySelector('#tx-note-input')?.addEventListener('input', (e) => {
@@ -452,7 +485,7 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
     }
 
     const headerRight = isEdit
-      ? `<button class="btn btn-danger btn-sm" id="btn-delete-tx">${icon('trash', 14)} Löschen</button>`
+      ? `<button class="icon-btn icon-btn-sm" id="btn-duplicate-tx" title="Für heute duplizieren" aria-label="Buchung duplizieren">${icon('copy', 15)}</button><button class="btn btn-danger btn-sm" id="btn-delete-tx">${icon('trash', 14)} Löschen</button>`
       : '';
 
     openRaw({
@@ -461,6 +494,27 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
       bodyHtml: '',
       onMount(panel) {
         renderInner(panel);
+
+        panel.querySelector('#btn-duplicate-tx')?.addEventListener('click', () => {
+          const todayIso = getTodayISO();
+          const useToday = todayIso >= dateMin && todayIso <= dateMax;
+          openTransactionSheet({
+            snapshot,
+            editTx: null,
+            defaultType: editTx.type,
+            defaultCategoryId: editTx.categoryId,
+            defaultFromId: editTx.fromCategoryId,
+            defaultToId: editTx.toCategoryId,
+            defaultAmount: editTx.amount,
+            defaultNote: editTx.note || '',
+            defaultDate: useToday ? todayIso : defaultDateForMonth(snapshot.monthKey),
+          });
+          onToast(
+            useToday ? 'Kopie vorbereitet – Datum steht auf heute.' : 'Kopie vorbereitet – prüfe kurz das Datum.',
+            'info',
+            { duration: 2200 }
+          );
+        });
 
         panel.querySelector('#btn-delete-tx')?.addEventListener('click', () => {
           store.deleteTransaction(editTx.id);
@@ -840,11 +894,14 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
   // ========================================================================
   // 3. Create / Edit Category Sheet
   // ========================================================================
-  function openCategoryEditSheet({ category = null, monthKey }) {
+  function openCategoryEditSheet({ category = null, monthKey, draftCategories = null, onSaveDraft = null, onDeleteDraft = null }) {
     const isEdit = Boolean(category);
+    const isDraft = Boolean(onSaveDraft);
     let name = category ? category.name : '';
     let group = category ? category.group : 'daily';
-    let budget = category ? getEffectiveBudget(category, monthKey) : 50;
+    let budget = category
+      ? (isDraft && typeof category.budget === 'number' ? category.budget : getEffectiveBudget(category, monthKey))
+      : 50;
     let initialBalance = category ? (category.initialBalance || 0) : 0;
     let goalAmount = category && category.goalAmount ? category.goalAmount : '';
     let isFixed = category ? Boolean(category.isFixed) : false;
@@ -856,7 +913,8 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
     let rollover = category ? category.rollover !== false : true;
     let surplusTargetId = category?.surplusTargetId || null;
     let surplusMode = surplusTargetId ? 'forward' : rollover ? 'self' : 'none';
-    const targetCandidates = store.state.categories
+    const sourceCats = Array.isArray(draftCategories) ? draftCategories : store.state.categories;
+    const targetCandidates = sourceCats
       .filter((c) => !c.archived && c.id !== category?.id)
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     const defaultTargetId = surplusTargetId
@@ -866,6 +924,7 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
     const targetCatOpts = targetCandidates
       .map((c) => `<option value="${c.id}" ${c.id === defaultTargetId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`)
       .join('');
+    const canDelete = isEdit && (!isDraft || sourceCats.length > 1);
     let selectedColor = category ? category.color : CATEGORY_COLORS[0];
     let selectedIcon = category ? category.icon : 'wallet';
     let note = category ? (category.note || '') : '';
@@ -905,7 +964,7 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
         </div>
         <div class="field-hint" id="ce-group-hint">${escapeHtml(groupHint(group))}</div>
 
-        ${isEdit ? `
+        ${isEdit && !isDraft ? `
           <div class="field">
             <label class="field-label">Budget-Änderung anwenden</label>
             <div class="segmented">
@@ -936,7 +995,7 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
           <label class="field-label">Was passiert am Monatsende mit Überschuss?</label>
           <div class="segmented">
             <button type="button" class="segmented-btn ${surplusMode === 'self' ? 'is-active' : ''}" data-surplus-mode="self">Im Topf sparen</button>
-            <button type="button" class="segmented-btn ${surplusMode === 'forward' ? 'is-active' : ''}" data-surplus-mode="forward">Weiterleiten</button>
+            ${targetCandidates.length > 0 ? `<button type="button" class="segmented-btn ${surplusMode === 'forward' ? 'is-active' : ''}" data-surplus-mode="forward">Weiterleiten</button>` : ''}
             <button type="button" class="segmented-btn ${surplusMode === 'none' ? 'is-active' : ''}" data-surplus-mode="none">Verfällt</button>
           </div>
           <div class="field-hint" id="ce-surplus-hint">${
@@ -948,7 +1007,7 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
           }</div>
         </div>
 
-        <div class="field" id="ce-target-field" style="${surplusMode === 'forward' ? '' : 'display:none;'}">
+        <div class="field" id="ce-target-field" style="${surplusMode === 'forward' && targetCandidates.length > 0 ? '' : 'display:none;'}">
           <label class="field-label" for="ce-surplus-target">Ziel-Topf für Überschüsse</label>
           <select id="ce-surplus-target" class="select">${targetCatOpts}</select>
         </div>
@@ -984,7 +1043,7 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
           <div class="icon-grid">${iconsHtml}</div>
         </div>
 
-        ${isEdit ? `
+        ${isEdit && !isDraft ? `
           <div class="field-row-2">
             <button type="button" class="btn btn-secondary btn-sm" id="ce-move-up">${icon('chevronUp', 15)} Nach oben</button>
             <button type="button" class="btn btn-secondary btn-sm" id="ce-move-down">${icon('chevronDown', 15)} Nach unten</button>
@@ -992,7 +1051,7 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
         ` : ''}
 
         <button type="submit" class="btn btn-primary btn-block">${icon('check', 17)} ${isEdit ? 'Änderungen speichern' : 'Kategorie anlegen'}</button>
-        ${isEdit ? `<button type="button" class="btn btn-danger btn-block" id="ce-archive">${icon('trash', 15)} Kategorie entfernen</button>` : ''}
+        ${canDelete ? `<button type="button" class="btn btn-danger btn-block" id="ce-archive">${icon('trash', 15)} Kategorie entfernen</button>` : ''}
       </form>
     `;
 
@@ -1057,6 +1116,11 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
         });
 
         panel.querySelector('#ce-archive')?.addEventListener('click', () => {
+          if (isDraft && onDeleteDraft) {
+            close();
+            onDeleteDraft(category.id);
+            return;
+          }
           store.archiveCategory(category.id);
           close();
           onToast(`Kategorie „${category.name}“ entfernt.`, 'warn', { undo: true });
@@ -1075,25 +1139,29 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
           const newGoal = rawGoal ? parseGermanAmount(rawGoal) : null;
           const chosenTarget = surplusMode === 'forward' ? (panel.querySelector('#ce-surplus-target')?.value || null) : null;
 
-          store.saveCategory(
-            {
-              id: category?.id || null,
-              name: newName,
-              group: panel.querySelector('#ce-group').value,
-              budget: Number.isFinite(newBudget) && newBudget >= 0 ? newBudget : 0,
-              initialBalance: Number.isFinite(newInit) ? newInit : 0,
-              goalAmount: Number.isFinite(newGoal) && newGoal > 0 ? newGoal : null,
-              isFixed: panel.querySelector('#ce-fixed').checked,
-              bookingDay: Number(panel.querySelector('#ce-day')?.value || 1),
-              rollover: surplusMode !== 'none',
-              surplusTargetId: chosenTarget,
-              note: panel.querySelector('#ce-note').value,
-              color: selectedColor,
-              icon: selectedIcon,
-            },
-            monthKey,
-            budgetScope
-          );
+          const payload = {
+            id: category?.id || null,
+            name: newName,
+            group: panel.querySelector('#ce-group').value,
+            budget: Number.isFinite(newBudget) && newBudget >= 0 ? newBudget : 0,
+            initialBalance: Number.isFinite(newInit) ? newInit : 0,
+            goalAmount: Number.isFinite(newGoal) && newGoal > 0 ? newGoal : null,
+            isFixed: panel.querySelector('#ce-fixed').checked,
+            bookingDay: Number(panel.querySelector('#ce-day')?.value || 1),
+            rollover: surplusMode !== 'none',
+            surplusTargetId: chosenTarget,
+            note: panel.querySelector('#ce-note').value,
+            color: selectedColor,
+            icon: selectedIcon,
+          };
+
+          if (isDraft && onSaveDraft) {
+            close();
+            onSaveDraft(payload);
+            return;
+          }
+
+          store.saveCategory(payload, monthKey, budgetScope);
           close();
           onToast(isEdit ? 'Kategorie gespeichert.' : `Kategorie „${newName}“ angelegt.`, 'info');
         });
@@ -1107,7 +1175,52 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
   function openSalaryEditSheet({ monthKey }) {
     const currentVal = getEffectiveSalary(store.state, monthKey);
     const overridden = isSalaryOverridden(store.state, monthKey);
+    const privacy = store.state.settings.privacyMode;
     let mode = 'from_month';
+
+    const sortedHist = [...(store.state.salaryHistory || [])].sort((a, b) =>
+      compareMonthKeys(a.effectiveFrom, b.effectiveFrom)
+    );
+    const overrideEntries = Object.entries(store.state.salaryOverrides || {}).sort((a, b) =>
+      compareMonthKeys(a[0], b[0])
+    );
+
+    const showHistory = sortedHist.length > 1 || overrideEntries.length > 0;
+    const historyHtml = showHistory
+      ? `
+        <div class="breakdown-box">
+          <div style="font-size:var(--text-xs);font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-tertiary);margin-bottom:2px;">
+            Gespeicherter Gehaltsverlauf
+          </div>
+          ${sortedHist
+            .map((entry, idx) => {
+              const isCurrentStep = entry.effectiveFrom === monthKey && !overridden;
+              const canDelete = sortedHist.length > 1 && idx > 0;
+              return `
+                <div class="breakdown-row" style="gap:8px;">
+                  <span>Ab <strong>${escapeHtml(formatMonthLong(entry.effectiveFrom))}</strong>${isCurrentStep ? ' <span class="text-accent">(aktuell)</span>' : ''}</span>
+                  <span style="display:inline-flex;align-items:center;gap:6px;">
+                    <strong class="money" style="color:var(--text-primary);">${escapeHtml(formatMoney(entry.amount, { privacy }))}</strong>
+                    ${canDelete ? `<button type="button" class="icon-btn icon-btn-sm" style="width:24px;height:24px;" data-del-sal-step="${entry.effectiveFrom}" aria-label="Gehaltsstufe entfernen">${icon('x', 12)}</button>` : ''}
+                  </span>
+                </div>
+              `;
+            })
+            .join('')}
+          ${overrideEntries
+            .map(([mk, amt]) => `
+              <div class="breakdown-row" style="gap:8px;">
+                <span class="text-accent">Nur <strong>${escapeHtml(formatMonthLong(mk))}</strong> (Sonderbetrag)</span>
+                <span style="display:inline-flex;align-items:center;gap:6px;">
+                  <strong class="money text-accent">${escapeHtml(formatMoney(amt, { privacy }))}</strong>
+                  <button type="button" class="icon-btn icon-btn-sm" style="width:24px;height:24px;" data-del-sal-override="${mk}" aria-label="Sonderbetrag entfernen">${icon('x', 12)}</button>
+                </span>
+              </div>
+            `)
+            .join('')}
+        </div>
+      `
+      : '';
 
     const bodyHtml = `
       <form id="salary-form" style="display:flex;flex-direction:column;gap:14px;">
@@ -1139,15 +1252,17 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
             <label class="toggle-row" style="cursor:pointer;">
               <div class="toggle-text">
                 <div class="toggle-title">Rückwirkend für alle Monate</div>
-                <div class="toggle-desc">Setzt das Basis-Nettogehalt überall auf diesen Wert</div>
+                <div class="toggle-desc">Überschreibt das Basis-Gehalt ab Tracking-Beginn (ersetzt Stufen)</div>
               </div>
               <input type="radio" name="sal-mode" value="all_months" />
             </label>
           </div>
         </div>
 
+        ${historyHtml}
+
         <button type="submit" class="btn btn-primary btn-block">${icon('check', 17)} Nettogehalt speichern</button>
-        ${overridden ? `<button type="button" class="btn btn-secondary btn-block" id="btn-clear-sal-override">Sonderbetrag für diesen Monat aufheben</button>` : ''}
+        ${overridden ? `<button type="button" class="btn btn-secondary btn-block" id="btn-clear-sal-override">Sonderbetrag für ${escapeHtml(formatMonthLong(monthKey))} aufheben</button>` : ''}
       </form>
     `;
 
@@ -1161,7 +1276,24 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
         panel.querySelector('#btn-clear-sal-override')?.addEventListener('click', () => {
           store.clearSalaryOverride(monthKey);
           close();
-          onToast('Sonderbetrag aufgehoben.', 'info');
+          onToast('Sonderbetrag aufgehoben.', 'info', { undo: true });
+        });
+        panel.querySelectorAll('[data-del-sal-step]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const ef = btn.getAttribute('data-del-sal-step');
+            if (store.removeSalaryEntry(ef)) {
+              onToast(`Gehaltsstufe ab ${formatMonthLong(ef)} entfernt.`, 'info', { undo: true });
+              openSalaryEditSheet({ monthKey });
+            }
+          });
+        });
+        panel.querySelectorAll('[data-del-sal-override]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const mk = btn.getAttribute('data-del-sal-override');
+            store.clearSalaryOverride(mk);
+            onToast(`Sonderbetrag für ${formatMonthLong(mk)} entfernt.`, 'info', { undo: true });
+            openSalaryEditSheet({ monthKey });
+          });
         });
         panel.querySelector('#salary-form').addEventListener('submit', (e) => {
           e.preventDefault();
@@ -1266,6 +1398,113 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
     });
   }
 
+  // ========================================================================
+  // 6. Interactive Daueraufträge Checklist Sheet (Select & Tweak Amounts)
+  // ========================================================================
+  function openRecurringChecklistSheet({ snapshot }) {
+    const items = snapshot.unbookedRecurring || [];
+    if (items.length === 0) {
+      onToast('Alle Daueraufträge sind in diesem Monat bereits gebucht.', 'info');
+      return;
+    }
+    const privacy = store.state.settings.privacyMode;
+    const isCur = snapshot.isCurrent;
+    const todayDay = new Date().getDate();
+
+    // Pre-check due standing orders (bookingDay <= today) in current month, or all if none are due yet / past month
+    const anyDue = isCur && items.some((u) => u.bookingDay <= todayDay);
+    const draft = items.map((u) => ({
+      stat: u,
+      checked: !isCur || !anyDue || u.bookingDay <= todayDay,
+      amount: u.budget,
+    }));
+
+    function selectedList() {
+      return draft.filter((d) => d.checked && d.amount > 0);
+    }
+
+    function updateSubmitBtn(panel) {
+      const sel = selectedList();
+      const total = roundCents(sel.reduce((s, d) => s + d.amount, 0));
+      const btn = panel.querySelector('#btn-book-selected-rec');
+      if (btn) {
+        btn.disabled = sel.length === 0;
+        btn.innerHTML = sel.length > 0
+          ? `${icon('check', 16)} ${sel.length} ${sel.length === 1 ? 'Dauerauftrag' : 'Daueraufträge'} buchen (${escapeHtml(formatMoney(total, { privacy }))})`
+          : 'Mindestens einen auswählen';
+      }
+    }
+
+    const rowsHtml = draft
+      .map((d, idx) => {
+        const cat = d.stat.category;
+        const isDue = !isCur || d.stat.bookingDay <= todayDay;
+        return `
+          <div class="recurring-check-row ${d.checked ? 'is-checked' : ''}" data-rec-row="${idx}">
+            <input type="checkbox" class="rec-checkbox" data-rec-check="${idx}" ${d.checked ? 'checked' : ''} aria-label="${escapeHtml(cat.name)} auswählen" />
+            <div class="cat-icon" style="--cat-color:${cat.color};width:34px;height:34px;border-radius:10px;">${icon(cat.icon, 17)}</div>
+            <div style="flex:1;min-width:0;">
+              <div class="cat-name" style="font-size:var(--text-sm);">${escapeHtml(cat.name)}</div>
+              <div class="plan-meta">am ${d.stat.bookingDay}. ${isDue ? '· fällig' : '· später im Monat'}</div>
+            </div>
+            <div class="plan-input-wrap">
+              <input type="text" inputmode="decimal" class="plan-cat-input" style="width:94px;" data-rec-amt="${idx}" value="${d.amount.toFixed(2).replace('.', ',')}" aria-label="Betrag für ${escapeHtml(cat.name)}" />
+              <span class="plan-cat-suffix">€</span>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    const bodyHtml = `
+      <div class="field-hint">
+        Hake ab, welche Daueraufträge bereits abgebucht wurden – bei Bedarf kannst du den genauen Betrag (z. B. 24,99 €) direkt anpassen.
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${rowsHtml}
+      </div>
+      <button type="button" class="btn btn-primary btn-block" id="btn-book-selected-rec"></button>
+    `;
+
+    openRaw({
+      title: `Daueraufträge · ${formatMonthLong(snapshot.monthKey)}`,
+      bodyHtml,
+      onMount(panel) {
+        updateSubmitBtn(panel);
+
+        panel.querySelectorAll('[data-rec-check]').forEach((cb) => {
+          cb.addEventListener('change', () => {
+            const idx = Number(cb.getAttribute('data-rec-check'));
+            draft[idx].checked = cb.checked;
+            panel.querySelector(`[data-rec-row="${idx}"]`)?.classList.toggle('is-checked', cb.checked);
+            updateSubmitBtn(panel);
+          });
+        });
+
+        panel.querySelectorAll('[data-rec-amt]').forEach((inp) => {
+          inp.addEventListener('focus', () => setTimeout(() => inp.select(), 0));
+          inp.addEventListener('input', () => {
+            const idx = Number(inp.getAttribute('data-rec-amt'));
+            const val = parseGermanAmount(inp.value);
+            draft[idx].amount = Number.isFinite(val) && val >= 0 ? val : 0;
+            updateSubmitBtn(panel);
+          });
+        });
+
+        panel.querySelector('#btn-book-selected-rec').addEventListener('click', () => {
+          const sel = selectedList();
+          if (sel.length === 0) return;
+          const payload = sel.map((d) => ({ ...d.stat, customAmount: d.amount }));
+          const count = store.bookRecurring(payload, snapshot.monthKey);
+          close();
+          if (count > 0) {
+            onToast(`${count} ${count === 1 ? 'Dauerauftrag' : 'Daueraufträge'} gebucht!`, 'info', { undo: true });
+          }
+        });
+      },
+    });
+  }
+
   return {
     openRaw,
     close,
@@ -1275,5 +1514,6 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
     openSalaryEditSheet,
     openImportPreviewSheet,
     openPasteImportSheet,
+    openRecurringChecklistSheet,
   };
 }

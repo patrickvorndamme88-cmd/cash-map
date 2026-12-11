@@ -4,7 +4,7 @@
 
 import { icon } from '../icons.js';
 import { escapeHtml, formatMonthLong } from '../format.js';
-import { exportBackupFile, copyBackupToClipboard } from '../backup.js';
+import { exportBackupFile, copyBackupToClipboard, exportTransactionsCsv } from '../backup.js';
 import { getTimelineStartMonth } from '../finance.js';
 import { openStartMonthSheet } from './monthpicker.js';
 
@@ -71,6 +71,17 @@ export function openSettingsSheet(sheetManager, store, { onRequestImport, onToas
             <div>
               <div class="toggle-title">JSON in Zwischenablage kopieren</div>
               <div class="toggle-desc">Z. B. für Apple Notizen als schnelles Zweit-Backup</div>
+            </div>
+          </div>
+          ${icon('chevronRight', 16)}
+        </button>
+
+        <button type="button" class="settings-row settings-row-btn" id="set-export-csv">
+          <div class="settings-row-left">
+            <div class="settings-row-icon">${icon('list', 17)}</div>
+            <div>
+              <div class="toggle-title">Buchungen als CSV (Excel / Numbers)</div>
+              <div class="toggle-desc">Tabellen-Export deiner Ausgaben &amp; Einnahmen</div>
             </div>
           </div>
           ${icon('chevronRight', 16)}
@@ -193,7 +204,7 @@ export function openSettingsSheet(sheetManager, store, { onRequestImport, onToas
     </div>
 
     <div style="text-align:center;font-size:0.7rem;color:var(--text-tertiary);padding-top:4px;">
-      cash-map PWA v1.2 · 100 % lokal auf deinem Gerät gespeichert
+      cash-map PWA v1.4 · 100 % lokal auf deinem Gerät gespeichert
     </div>
   `;
 
@@ -226,6 +237,11 @@ export function openSettingsSheet(sheetManager, store, { onRequestImport, onToas
         } catch {
           onToast('Kopieren fehlgeschlagen.', 'error');
         }
+      });
+
+      panel.querySelector('#set-export-csv').addEventListener('click', async () => {
+        const res = await exportTransactionsCsv(store.state);
+        onToast(`CSV exportiert (${res.count} Buchungen · ${res.filename}).`, 'info');
       });
 
       panel.querySelector('#set-import-file').addEventListener('click', () => {

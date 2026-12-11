@@ -1,18 +1,18 @@
 // ==========================================================================
-// cash-map — Tab 3: Cash-Map & Analytics (Sankey, Donut, 6M Trend, Pots)
+// cash-map — Tab 3: Cash-Map & Analytics (Sankey, Donut, Trends, Annual Plan)
 // ==========================================================================
 
-import { renderCashFlowSankey, renderSpendingDonut, renderSixMonthChart } from '../charts.js';
+import { renderCashFlowSankey, renderSpendingDonut, renderSixMonthChart, renderWealthGrowthChart } from '../charts.js';
 import { computeHistorySeries } from '../finance.js';
-import { formatMoney, formatMonthLong, formatPercent, escapeHtml } from '../format.js';
+import { formatMoney, formatMonthLong, formatPercent, escapeHtml, roundCents } from '../format.js';
 import { icon } from '../icons.js';
 
 export function renderAnalyticsView(state, ui, snapshot) {
   const privacy = state.settings.privacyMode;
   const mode = ui.analyticsMode || 'plan';
+  const trendMode = ui.trendMode || 'cashflow';
   const series = computeHistorySeries(state, snapshot.monthKey, 6);
 
-  // Pot ranking (sorted by potBalance descending)
   const potSorted = [...snapshot.categories].sort((a, b) => b.potBalance - a.potBalance);
   const maxAbsPot = Math.max(50, ...potSorted.map((c) => Math.abs(c.potBalance)));
 
@@ -64,6 +64,17 @@ export function renderAnalyticsView(state, ui, snapshot) {
     })
     .join('');
 
+  // Annual 12-month projection from current plan
+  const annualSalary = roundCents(snapshot.salary * 12);
+  const annualTiles = snapshot.groups
+    .map((g) => `
+      <div class="annual-tile">
+        <div class="annual-tile-label"><span class="legend-dot" style="background:${g.color};"></span>${escapeHtml(g.short)} / Jahr</div>
+        <div class="annual-tile-val money">${escapeHtml(formatMoney(roundCents(g.budget * 12), { privacy, compact: true }))}</div>
+      </div>
+    `)
+    .join('');
+
   return `
     <div class="section-head">
       <h2 class="section-title">Cash-Map Analyse</h2>
@@ -105,7 +116,7 @@ export function renderAnalyticsView(state, ui, snapshot) {
       </div>
     </section>
 
-    <!-- 4-Säulen-Überblick (Fixkosten, Alltag, Rücklagen, Sparen & Investieren) -->
+    <!-- 4-Säulen-Überblick -->
     <section class="chart-card">
       <div class="chart-header">
         <div>
@@ -118,12 +129,12 @@ export function renderAnalyticsView(state, ui, snapshot) {
       </div>
     </section>
 
-    <!-- Signature Sankey Cash-Flow Map -->
+    <!-- Signature Interactive Sankey Cash-Flow Map -->
     <section class="chart-card">
       <div class="chart-header">
         <div>
           <div class="chart-title">Geldfluss-Karte</div>
-          <div class="chart-subtitle">${mode === 'plan' ? 'Wie sich dein Nettogehalt auf deine Töpfe verteilt' : 'Wohin dein Geld in diesem Monat wirklich geflossen ist'}</div>
+          <div class="chart-subtitle">${mode === 'plan' ? 'Wie sich dein Nettogehalt verteilt · Tippe auf einen Topf für Details' : 'Wohin dein Geld geflossen ist · Tippe auf einen Topf für Details'}</div>
         </div>
       </div>
       <div class="segmented">
@@ -138,21 +149,25 @@ export function renderAnalyticsView(state, ui, snapshot) {
       <div class="chart-header">
         <div>
           <div class="chart-title">Ausgaben-Verteilung</div>
-          <div class="chart-subtitle">Anteile der tatsächlichen Ausgaben im ${escapeHtml(formatMonthLong(snapshot.monthKey))}</div>
+          <div class="chart-subtitle">Anteile im ${escapeHtml(formatMonthLong(snapshot.monthKey))} · Tippe auf eine Zeile für Details</div>
         </div>
       </div>
       ${renderSpendingDonut(snapshot, { privacy })}
     </section>
 
-    <!-- 6-Month Cashflow Bar Chart -->
+    <!-- Multi-Month Trend (Cashflow vs. Wealth Growth) -->
     <section class="chart-card">
       <div class="chart-header">
         <div>
           <div class="chart-title">${series.length > 1 ? `Verlauf der letzten ${series.length} Monate` : 'Verlauf'}</div>
-          <div class="chart-subtitle">Einnahmen vs. Ausgaben – ab deinem Tracking-Beginn</div>
+          <div class="chart-subtitle">${trendMode === 'cashflow' ? 'Einnahmen vs. Ausgaben · Tippe auf einen Monat zum Wechseln' : 'Wie deine Kategoriekonten & Investments zusammen wachsen'}</div>
         </div>
       </div>
-      ${renderSixMonthChart(series, { privacy })}
+      <div class="segmented">
+        <button class="segmented-btn ${trendMode === 'cashflow' ? 'is-active' : ''}" data-trend-mode="cashflow">Cashflow</button>
+        <button class="segmented-btn ${trendMode === 'wealth' ? 'is-active' : ''}" data-trend-mode="wealth">Topf-Wachstum</button>
+      </div>
+      ${trendMode === 'wealth' ? renderWealthGrowthChart(series, { privacy }) : renderSixMonthChart(series, { privacy })}
     </section>
 
     <!-- Category Pot Leaderboard -->
@@ -165,6 +180,19 @@ export function renderAnalyticsView(state, ui, snapshot) {
       </div>
       <div class="pot-rank-list">
         ${potRankHtml}
+      </div>
+    </section>
+
+    <!-- Annual 12-Month Plan Projection -->
+    <section class="chart-card">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">Dein Jahr im Plan</div>
+          <div class="chart-subtitle">Hochrechnung auf 12 Monate bei <strong class="money">${escapeHtml(formatMoney(annualSalary, { privacy, compact: true }))}</strong> Jahres-Netto</div>
+        </div>
+      </div>
+      <div class="annual-grid">
+        ${annualTiles}
       </div>
     </section>
   `;

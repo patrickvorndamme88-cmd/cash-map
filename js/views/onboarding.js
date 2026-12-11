@@ -1,5 +1,5 @@
 // ==========================================================================
-// cash-map — 3-Step First-Run Onboarding Wizard (+ Direct Restore / Demo)
+// cash-map — 3-Step First-Run Onboarding Wizard (Customizable Categories!)
 // ==========================================================================
 
 import { icon } from '../icons.js';
@@ -11,38 +11,127 @@ import {
   parseGermanAmount,
   escapeHtml,
   roundCents,
+  uid,
 } from '../format.js';
-import { CATEGORY_GROUPS } from '../defaults.js';
+import { CATEGORY_GROUPS, createDefaultCategories } from '../defaults.js';
 import { FUTURE_PLANNING_MONTHS } from '../finance.js';
 import { lockScroll, unlockScroll } from '../ui.js';
 
-export function mountOnboarding(rootEl, store, { onRequestImport, onToast }) {
+export function mountOnboarding(rootEl, store, { sheets, onRequestImport, onToast }) {
   let isActive = false;
   let step = 1;
   let salary = 3000;
   let startMonth = getCurrentMonthKey();
-  let budgets = {};
-  let surplusTargets = {};
+  let draftCategories = [];
+  let modifiedFromDefaults = false;
+
+  function toDraftList(cats) {
+    return cats
+      .filter((c) => !c.archived)
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        icon: c.icon,
+        color: c.color,
+        group: c.group,
+        isFixed: Boolean(c.isFixed),
+        bookingDay: c.isFixed ? (c.bookingDay || 1) : null,
+        rollover: c.rollover !== false,
+        surplusTargetId: c.surplusTargetId || null,
+        initialBalance: roundCents(c.initialBalance || 0),
+        goalAmount: c.goalAmount || null,
+        note: c.note || '',
+        budget: roundCents(c.budgetHistory?.[0]?.amount ?? 0),
+      }));
+  }
 
   function resetDraftFromStore() {
     step = 1;
     salary = store.state.salaryHistory?.[0]?.amount ?? 3000;
     startMonth = store.state.settings?.startMonth || getCurrentMonthKey();
-    budgets = {};
-    surplusTargets = {};
-    for (const cat of store.state.categories) {
-      budgets[cat.id] = cat.budgetHistory?.[0]?.amount ?? 0;
-      surplusTargets[cat.id] = cat.surplusTargetId || null;
-    }
+    draftCategories = toDraftList(store.state.categories);
+    modifiedFromDefaults = false;
   }
 
-  const sumBudgets = () => roundCents(Object.values(budgets).reduce((a, b) => a + (Number(b) || 0), 0));
+  const sumBudgets = () => roundCents(draftCategories.reduce((a, c) => a + (Number(c.budget) || 0), 0));
+  const findPuffer = () =>
+    draftCategories.find((c) => c.id === 'cat_puffer')
+    || draftCategories.find((c) => c.name.toLowerCase().includes('puffer'))
+    || null;
 
   function statusInfo() {
     const d = roundCents(salary - sumBudgets());
     if (Math.abs(d) < 0.01) return { color: 'var(--positive)', text: 'Perfekt! 100 % verteilt', diff: d };
     if (d > 0) return { color: 'var(--warning)', text: `Noch ${formatMoney(d)} frei`, diff: d };
     return { color: 'var(--negative)', text: `${formatMoney(Math.abs(d))} über Gehalt`, diff: d };
+  }
+
+  function removeDraftCategory(catId) {
+    if (draftCategories.length <= 1) {
+      onToast('Mindestens eine Kategorie muss bleiben.', 'warn');
+      return;
+    }
+    const idx = draftCategories.findIndex((c) => c.id === catId);
+    if (idx < 0) return;
+    const removed = draftCategories[idx];
+    const prevSnapshot = JSON.parse(JSON.stringify(draftCategories));
+
+    draftCategories = draftCategories.filter((c) => c.id !== catId);
+    // Clean any surplusTargetId that pointed to the deleted category
+    for (const c of draftCategories) {
+      if (c.surplusTargetId === catId) c.surplusTargetId = null;
+    }
+    modifiedFromDefaults = true;
+    render();
+    onToast(`„${removed.name}“ entfernt.`, 'warn', {
+      onUndo: () => {
+        draftCategories = prevSnapshot;
+        render();
+      },
+    });
+  }
+
+  function saveDraftCategory(payload) {
+    if (payload.id) {
+      const existing = draftCategories.find((c) => c.id === payload.id);
+      if (existing) {
+        Object.assign(existing, {
+          name: payload.name,
+          group: payload.group,
+          budget: roundCents(payload.budget || 0),
+          initialBalance: roundCents(payload.initialBalance || 0),
+          goalAmount: payload.goalAmount || null,
+          isFixed: Boolean(payload.isFixed),
+          bookingDay: payload.isFixed ? (payload.bookingDay || 1) : null,
+          rollover: payload.rollover !== false,
+          surplusTargetId: payload.surplusTargetId || null,
+          note: payload.note || '',
+          color: payload.color,
+          icon: payload.icon,
+        });
+      }
+      onToast(`„${payload.name}“ aktualisiert.`, 'info', { duration: 2000 });
+    } else {
+      draftCategories.push({
+        id: uid('cat'),
+        name: payload.name,
+        group: payload.group || 'daily',
+        budget: roundCents(payload.budget || 0),
+        initialBalance: roundCents(payload.initialBalance || 0),
+        goalAmount: payload.goalAmount || null,
+        isFixed: Boolean(payload.isFixed),
+        bookingDay: payload.isFixed ? (payload.bookingDay || 1) : null,
+        rollover: payload.rollover !== false,
+        surplusTargetId: payload.surplusTargetId || null,
+        note: payload.note || '',
+        color: payload.color || '#5B8CFF',
+        icon: payload.icon || 'wallet',
+      });
+      onToast(`Kategorie „${payload.name}“ hinzugefügt!`, 'info', { duration: 2200 });
+    }
+    modifiedFromDefaults = true;
+    render();
   }
 
   function render() {
@@ -55,7 +144,6 @@ export function mountOnboarding(rootEl, store, { onRequestImport, onToast }) {
       return;
     }
 
-    // Freshly opened (first launch OR restarted from Settings): always start cleanly on Step 1
     if (!isActive) {
       isActive = true;
       resetDraftFromStore();
@@ -151,37 +239,50 @@ export function mountOnboarding(rootEl, store, { onRequestImport, onToast }) {
       `;
     } else if (step === 3) {
       const st = statusInfo();
-      const catsSorted = [...store.state.categories]
-        .filter((c) => !c.archived)
-        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      const puffer = findPuffer();
+      const catMap = new Map(draftCategories.map((c) => [c.id, c]));
 
       const groupsHtml = CATEGORY_GROUPS.map((g) => {
-        const items = catsSorted.filter((c) => c.group === g.id);
+        const items = draftCategories.filter((c) => c.group === g.id);
         if (items.length === 0) return '';
         const rows = items.map((cat) => {
-          const canToggleRule = !cat.isFixed && cat.id !== 'cat_puffer';
-          const isForward = Boolean(surplusTargets[cat.id]);
-          const ruleHtml = cat.isFixed
-            ? `<div class="plan-meta truncate">${icon('repeat', 11, 'inline-icon')} Dauerauftrag am ${cat.bookingDay || 1}.</div>`
-            : canToggleRule
-              ? `<button type="button" class="ob-rule-pill ${isForward ? 'is-forward' : ''}" data-ob-toggle-rule="${cat.id}" aria-label="Überschuss-Verhalten für ${escapeHtml(cat.name)} wechseln">${
-                  isForward
-                    ? `${icon('cornerDownRight', 11, 'inline-icon')} Überschuss → Puffer`
-                    : `${icon('piggy', 11, 'inline-icon')} Wachsender Topf`
-                }<span class="ob-rule-swap" aria-hidden="true">⇄</span></button>`
-              : `<div class="plan-meta truncate">${icon('piggy', 11, 'inline-icon')} Wachsender Topf</div>`;
+          const targetCat = cat.surplusTargetId ? catMap.get(cat.surplusTargetId) : null;
+          const canQuickToggle = !cat.isFixed && puffer && cat.id !== puffer.id;
+          let ruleHtml = '';
+          if (cat.isFixed) {
+            ruleHtml = `<div class="plan-meta truncate">${icon('repeat', 11, 'inline-icon')} Dauerauftrag am ${cat.bookingDay || 1}.</div>`;
+          } else if (canQuickToggle) {
+            const isForward = Boolean(targetCat);
+            ruleHtml = `<button type="button" class="ob-rule-pill ${isForward ? 'is-forward' : ''}" data-ob-toggle-rule="${cat.id}" aria-label="Überschuss-Verhalten für ${escapeHtml(cat.name)} wechseln">${
+              isForward
+                ? `${icon('cornerDownRight', 11, 'inline-icon')} <span class="truncate">→ ${escapeHtml(targetCat.name)}</span>`
+                : `${icon('piggy', 11, 'inline-icon')} <span class="truncate">Eigener Topf</span>`
+            }<span class="ob-rule-swap" aria-hidden="true">⇄</span></button>`;
+          } else {
+            ruleHtml = `<div class="plan-meta truncate">${
+              targetCat
+                ? `${icon('cornerDownRight', 11, 'inline-icon')} Überschuss → ${escapeHtml(targetCat.name)}`
+                : cat.rollover
+                  ? `${icon('piggy', 11, 'inline-icon')} Wachsender Topf`
+                  : 'Ohne Übertrag'
+            }</div>`;
+          }
 
           return `
-            <div class="plan-cat-row" style="padding:9px 11px;">
-              <div class="cat-icon" style="--cat-color:${cat.color};width:34px;height:34px;border-radius:10px;">${icon(cat.icon, 17)}</div>
+            <div class="plan-cat-row" style="padding:9px 10px;gap:8px;">
+              <button type="button" class="cat-icon" style="--cat-color:${cat.color};width:34px;height:34px;border-radius:10px;" data-ob-edit-cat="${cat.id}" aria-label="${escapeHtml(cat.name)} bearbeiten">${icon(cat.icon, 17)}</button>
               <div style="flex:1;min-width:0;">
-                <div class="cat-name" style="font-size:var(--text-sm);">${escapeHtml(cat.name)}</div>
+                <button type="button" class="plan-cat-name" style="width:100%;text-align:left;" data-ob-edit-cat="${cat.id}">
+                  <span class="truncate">${escapeHtml(cat.name)}</span>
+                  ${icon('edit', 11, 'plan-edit-hint')}
+                </button>
                 ${ruleHtml}
               </div>
               <div class="plan-input-wrap">
-                <input type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" class="plan-cat-input" data-ob-cat="${cat.id}" value="${Number(budgets[cat.id] || 0).toFixed(2).replace('.', ',')}" />
+                <input type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" class="plan-cat-input" style="width:94px;" data-ob-cat="${cat.id}" value="${Number(cat.budget || 0).toFixed(2).replace('.', ',')}" aria-label="Monatsbudget für ${escapeHtml(cat.name)}" />
                 <span class="plan-cat-suffix">€</span>
               </div>
+              ${draftCategories.length > 1 ? `<button type="button" class="ob-del-btn" data-ob-del-cat="${cat.id}" aria-label="${escapeHtml(cat.name)} entfernen" title="Entfernen">${icon('x', 14)}</button>` : ''}
             </div>
           `;
         }).join('');
@@ -195,23 +296,35 @@ export function mountOnboarding(rootEl, store, { onRequestImport, onToast }) {
 
       bodyHtml = `
         <div style="display:flex;flex-direction:column;gap:12px;">
-          <div>
-            <div class="ob-step-label">Schritt 2 von 2</div>
-            <h2 class="onboarding-h2">Dein Gehalt auf deine Kategorien verteilen</h2>
-            <p style="margin:5px 0 0;font-size:var(--text-xs);color:var(--text-tertiary);line-height:1.45;">
-              Tipp: Über das kleine Feld <strong>⇄</strong> unter einer Kategorie wechselst du zwischen <strong>Wachsender Topf</strong> (spart in dieser Kategorie weiter) und <strong>Überschuss → Puffer</strong> (wie bei Sauna voreingestellt). Kategorien kannst du später im Plan-Tab jederzeit hinzufügen oder anpassen.
-            </p>
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
+            <div>
+              <div class="ob-step-label">Schritt 2 von 2</div>
+              <h2 class="onboarding-h2">Dein Gehalt auf deine Kategorien verteilen</h2>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" data-ob-add-cat style="margin-top:16px;flex-shrink:0;">${icon('plus', 14)} Kategorie</button>
           </div>
+          <p style="margin:-4px 0 0;font-size:var(--text-xs);color:var(--text-tertiary);line-height:1.45;">
+            Du kannst Vorschläge direkt anpassen (Name antippen), per <strong>×</strong> entfernen oder eigene anlegen. Mit <strong>⇄</strong> wechselst du zwischen <strong>Eigener Topf</strong> (spart in dieser Kategorie weiter) und <strong>→ Puffer</strong> (Überschuss wandert am Monatsende weiter).
+          </p>
 
           <div class="card card-compact ob-sticky-status">
             <div>
               <div style="font-size:var(--text-xs);color:var(--text-secondary);">Verplant von ${escapeHtml(formatMoney(salary, { compact: true }))}</div>
               <div id="ob-live-status" class="money" style="font-size:var(--text-sm);font-weight:750;color:${st.color};margin-top:2px;">${escapeHtml(st.text)}</div>
             </div>
-            <button class="btn btn-secondary btn-sm" data-ob-rest-puffer style="${st.diff > 0.01 ? '' : 'display:none;'}">Rest → Puffer</button>
+            ${puffer ? `<button type="button" class="btn btn-secondary btn-sm" data-ob-rest-puffer style="${st.diff > 0.01 ? '' : 'display:none;'}">Rest → ${escapeHtml(puffer.name)}</button>` : ''}
           </div>
 
           ${groupsHtml}
+
+          <button type="button" class="ob-add-btn" data-ob-add-cat>
+            ${icon('plus', 16)} Eigene Kategorie hinzufügen
+          </button>
+          ${modifiedFromDefaults ? `
+            <button type="button" class="btn btn-ghost btn-sm" data-ob-reset-defaults style="align-self:center;">
+              ${icon('refresh', 13)} Standard-Vorschlag wiederherstellen
+            </button>
+          ` : ''}
         </div>
       `;
       footerHtml = `
@@ -286,41 +399,93 @@ export function mountOnboarding(rootEl, store, { onRequestImport, onToast }) {
     rootEl.querySelectorAll('[data-ob-cat]').forEach((inp) => {
       inp.addEventListener('focus', () => setTimeout(() => inp.select(), 0));
       inp.addEventListener('input', () => {
+        const id = inp.getAttribute('data-ob-cat');
+        const cat = draftCategories.find((c) => c.id === id);
+        if (!cat) return;
         const val = parseGermanAmount(inp.value);
-        budgets[inp.getAttribute('data-ob-cat')] = Number.isFinite(val) && val >= 0 ? val : 0;
+        cat.budget = Number.isFinite(val) && val >= 0 ? val : 0;
         updateLiveStatus();
       });
       inp.addEventListener('change', () => {
-        inp.value = Number(budgets[inp.getAttribute('data-ob-cat')] || 0).toFixed(2).replace('.', ',');
+        const cat = draftCategories.find((c) => c.id === inp.getAttribute('data-ob-cat'));
+        if (cat) inp.value = Number(cat.budget || 0).toFixed(2).replace('.', ',');
       });
     });
 
     rootEl.querySelectorAll('[data-ob-toggle-rule]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-ob-toggle-rule');
-        const nextForward = !surplusTargets[id];
-        surplusTargets[id] = nextForward ? 'cat_puffer' : null;
+        const cat = draftCategories.find((c) => c.id === id);
+        const puffer = findPuffer();
+        if (!cat || !puffer) return;
+        const nextForward = !cat.surplusTargetId;
+        cat.surplusTargetId = nextForward ? puffer.id : null;
+        cat.rollover = true;
         btn.classList.toggle('is-forward', nextForward);
         btn.innerHTML = `${
           nextForward
-            ? `${icon('cornerDownRight', 11, 'inline-icon')} Überschuss → Puffer`
-            : `${icon('piggy', 11, 'inline-icon')} Wachsender Topf`
+            ? `${icon('cornerDownRight', 11, 'inline-icon')} <span class="truncate">→ ${escapeHtml(puffer.name)}</span>`
+            : `${icon('piggy', 11, 'inline-icon')} <span class="truncate">Eigener Topf</span>`
         }<span class="ob-rule-swap" aria-hidden="true">⇄</span>`;
       });
     });
 
+    rootEl.querySelectorAll('[data-ob-del-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        removeDraftCategory(btn.getAttribute('data-ob-del-cat'));
+      });
+    });
+
+    rootEl.querySelectorAll('[data-ob-edit-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cat = draftCategories.find((c) => c.id === btn.getAttribute('data-ob-edit-cat'));
+        if (!cat || !sheets) return;
+        sheets.openCategoryEditSheet({
+          category: cat,
+          monthKey: startMonth,
+          draftCategories,
+          onSaveDraft: saveDraftCategory,
+          onDeleteDraft: removeDraftCategory,
+        });
+      });
+    });
+
+    rootEl.querySelectorAll('[data-ob-add-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!sheets) return;
+        sheets.openCategoryEditSheet({
+          category: null,
+          monthKey: startMonth,
+          draftCategories,
+          onSaveDraft: saveDraftCategory,
+        });
+      });
+    });
+
+    rootEl.querySelector('[data-ob-reset-defaults]')?.addEventListener('click', () => {
+      draftCategories = toDraftList(createDefaultCategories(startMonth));
+      modifiedFromDefaults = false;
+      render();
+      onToast('Standard-Vorschlag wiederhergestellt.', 'info', { duration: 2200 });
+    });
+
     rootEl.querySelector('[data-ob-rest-puffer]')?.addEventListener('click', () => {
+      const puffer = findPuffer();
       const d = roundCents(salary - sumBudgets());
-      if (d > 0 && Object.prototype.hasOwnProperty.call(budgets, 'cat_puffer')) {
-        budgets.cat_puffer = roundCents((budgets.cat_puffer || 0) + d);
-        const inp = rootEl.querySelector('[data-ob-cat="cat_puffer"]');
-        if (inp) inp.value = budgets.cat_puffer.toFixed(2).replace('.', ',');
+      if (d > 0 && puffer) {
+        puffer.budget = roundCents((puffer.budget || 0) + d);
+        const inp = rootEl.querySelector(`[data-ob-cat="${puffer.id}"]`);
+        if (inp) inp.value = puffer.budget.toFixed(2).replace('.', ',');
         updateLiveStatus();
       }
     });
 
     rootEl.querySelector('[data-ob-finish]')?.addEventListener('click', () => {
-      store.completeOnboarding({ netSalary: salary, categoryBudgets: budgets, surplusTargets, startMonth });
+      if (draftCategories.length === 0) {
+        onToast('Bitte lege mindestens eine Kategorie an.', 'warn');
+        return;
+      }
+      store.completeOnboarding({ netSalary: salary, categories: draftCategories, startMonth });
       onToast('cash-map ist bereit! Viel Spaß beim Planen.', 'info');
     });
   }

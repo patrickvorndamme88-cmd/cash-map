@@ -167,15 +167,14 @@ function renderHero(snapshot, privacy) {
     <section class="hero-card" aria-label="Monatsübersicht">
       <div class="hero-inner">
         <div class="hero-top-row">
-          <span class="hero-eyebrow">${icon('piggy', 14)} Gesamt-Kategoriekonten</span>
+          <span class="hero-eyebrow">${icon('piggy', 14)} Alle Kategoriekonten</span>
           ${pill}
         </div>
 
         <div class="hero-main-amount money" ${countAttrs}>${escapeHtml(formatMoney(snapshot.totalPotBalance, { privacy }))}</div>
         <div class="hero-subline">
-          <span>${snapshot.isCleanFutureStart ? 'Start' : snapshot.isFuture ? 'Prognose' : 'Stand'} Ende ${escapeHtml(formatMonthLong(snapshot.monthKey))}</span>
-          <span style="opacity:0.45;">|</span>
-          <span>Spar- &amp; Investquote: <strong style="color:#FFFFFF;">${privacy ? '•• %' : `${Math.round(snapshot.savingsRate)} %`}</strong></span>
+          <span>${snapshot.isCleanFutureStart ? 'Start' : snapshot.isFuture ? 'Prognose' : 'Stand'} ${escapeHtml(formatMonthLong(snapshot.monthKey))}</span>
+          <span class="hero-quote-chip">Sparquote <strong style="color:#FFFFFF;">${privacy ? '•• %' : `${Math.round(snapshot.savingsRate)} %`}</strong></span>
         </div>
 
         <div class="hero-metrics">
@@ -216,11 +215,11 @@ function renderRecurringBanner(snapshot, privacy) {
   const names = list.slice(0, 3).map((u) => `${u.category.name} (${u.bookingDay}.)`).join(', ') + (list.length > 3 ? ' …' : '');
   return `
     <div class="action-banner">
-      <div class="action-banner-left">
+      <div class="action-banner-left" data-action="open-recurring-sheet" role="button" tabindex="0" style="cursor:pointer;flex:1;">
         <div class="action-banner-icon">${icon('repeat', 18)}</div>
-        <div>
+        <div style="min-width:0;">
           <div class="action-banner-title">${list.length} ${list.length === 1 ? 'Dauerauftrag' : 'Daueraufträge'} offen · ${escapeHtml(formatMoney(snapshot.unbookedRecurringTotal, { privacy, compact: true }))}</div>
-          <div class="action-banner-sub">${escapeHtml(names)}</div>
+          <div class="action-banner-sub">${escapeHtml(names)} · <span class="text-accent" style="font-weight:600;">Einzeln wählen</span></div>
         </div>
       </div>
       <button class="btn btn-primary btn-sm" data-action="book-recurring">Alle buchen</button>

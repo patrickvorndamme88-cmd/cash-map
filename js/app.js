@@ -38,18 +38,24 @@ const importFileInput = document.getElementById('global-import-file');
 
 // ---- Toast / Undo Snackbar ----
 let toastTimer = null;
-function showToast(message, tone = 'info', { undo = false, duration = 4200 } = {}) {
+function showToast(message, tone = 'info', { undo = false, onUndo = null, duration = 4200 } = {}) {
   if (toastTimer) clearTimeout(toastTimer);
+  const showUndoBtn = Boolean(undo || onUndo);
   toastRoot.innerHTML = `
     <div class="toast is-${tone}">
       <div class="toast-left">
         <span class="toast-dot"></span>
         <span>${escapeHtml(message)}</span>
       </div>
-      ${undo ? `<button type="button" class="toast-action" id="toast-undo-btn">Rückgängig</button>` : ''}
+      ${showUndoBtn ? `<button type="button" class="toast-action" id="toast-undo-btn">Rückgängig</button>` : ''}
     </div>
   `;
   toastRoot.querySelector('#toast-undo-btn')?.addEventListener('click', () => {
+    if (typeof onUndo === 'function') {
+      onUndo();
+      toastRoot.innerHTML = '';
+      return;
+    }
     const label = store.undo();
     if (label) showToast(`Rückgängig: ${label}`, 'info', { duration: 2400 });
   });
@@ -82,6 +88,7 @@ importFileInput.addEventListener('change', async (e) => {
 });
 
 const onboarding = mountOnboarding(onboardingRoot, store, {
+  sheets,
   onRequestImport: requestFileImport,
   onToast: showToast,
 });
@@ -219,7 +226,7 @@ function isOverlayOpen() {
 
 // ---- Delegated Click Handling ----
 document.addEventListener('click', (e) => {
-  const target = e.target.closest('[data-action], [data-nav-tab], [data-month-shift], [data-goto-month], [data-group-filter], [data-open-category], [data-edit-category], [data-edit-tx], [data-tx-type], [data-tx-cat], [data-analytics-mode]');
+  const target = e.target.closest('[data-action], [data-nav-tab], [data-month-shift], [data-goto-month], [data-group-filter], [data-open-category], [data-edit-category], [data-edit-tx], [data-tx-type], [data-tx-cat], [data-analytics-mode], [data-trend-mode]');
   if (!target) return;
   if (sheetRoot.contains(target) || onboardingRoot.contains(target)) return; // handled by sheet/onboarding
 
@@ -233,8 +240,10 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (target.hasAttribute('data-goto-month')) {
-    store.setUI({ selectedMonth: target.getAttribute('data-goto-month'), activeTab: 'overview' });
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    const mk = target.getAttribute('data-goto-month');
+    const keepTab = store.ui.activeTab === 'analytics' && target.closest('svg');
+    store.setUI(keepTab ? { selectedMonth: mk } : { selectedMonth: mk, activeTab: 'overview' });
+    if (!keepTab) window.scrollTo({ top: 0, behavior: 'instant' });
     return;
   }
   if (target.hasAttribute('data-group-filter')) {
@@ -265,6 +274,10 @@ document.addEventListener('click', (e) => {
   }
   if (target.hasAttribute('data-analytics-mode')) {
     store.setUI({ analyticsMode: target.getAttribute('data-analytics-mode') });
+    return;
+  }
+  if (target.hasAttribute('data-trend-mode')) {
+    store.setUI({ trendMode: target.getAttribute('data-trend-mode') });
     return;
   }
 
@@ -305,6 +318,9 @@ document.addEventListener('click', (e) => {
           showToast(`Backup gespeichert (${res.filename}).`, 'info');
         }
       });
+      break;
+    case 'open-recurring-sheet':
+      sheets.openRecurringChecklistSheet({ snapshot: lastSnapshot });
       break;
     case 'book-recurring': {
       const count = store.bookRecurring(lastSnapshot.unbookedRecurring, store.ui.selectedMonth);

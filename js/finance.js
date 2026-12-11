@@ -44,6 +44,24 @@ export function isSalaryOverridden(state, monthKey) {
   return Boolean(state.salaryOverrides && Object.prototype.hasOwnProperty.call(state.salaryOverrides, monthKey));
 }
 
+/**
+ * Returns the `effectiveFrom` month key of the salary entry governing `monthKey`.
+ */
+export function getSalaryEffectiveFrom(state, monthKey) {
+  const hist = state.salaryHistory;
+  if (!Array.isArray(hist) || hist.length === 0) return state.settings?.startMonth || monthKey;
+  const sorted = [...hist].sort((a, b) => compareMonthKeys(a.effectiveFrom, b.effectiveFrom));
+  let chosen = sorted[0].effectiveFrom;
+  for (const entry of sorted) {
+    if (compareMonthKeys(entry.effectiveFrom, monthKey) <= 0) {
+      chosen = entry.effectiveFrom;
+    } else {
+      break;
+    }
+  }
+  return chosen;
+}
+
 export function getEffectiveBudget(category, monthKey) {
   return resolveHistoryValue(category.budgetHistory, monthKey, 0);
 }
@@ -363,6 +381,7 @@ export function computeMonthSnapshot(state, targetMonth) {
     isCleanFutureStart,
     salary,
     salaryOverridden: isSalaryOverridden(state, targetMonth),
+    salaryEffectiveFrom: getSalaryEffectiveFrom(state, targetMonth),
     generalExtraIncome,
     totalCategoryIncome,
     totalIncome,

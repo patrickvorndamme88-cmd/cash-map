@@ -61,8 +61,8 @@ export function renderPlanSummary(snapshot, privacy) {
             ${escapeHtml(formatMoney(snapshot.salary, { privacy }))}
           </div>
           ${snapshot.salaryOverridden
-            ? `<div style="font-size:var(--text-xs);color:var(--accent);font-weight:600;margin-top:2px;">Sonderbetrag nur für diesen Monat</div>`
-            : `<div style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:2px;">Gilt monatlich ab diesem Zeitraum</div>`}
+            ? `<div style="font-size:var(--text-xs);color:var(--accent);font-weight:600;margin-top:2px;">Sonderbetrag nur für ${escapeHtml(formatMonthLong(snapshot.monthKey))}</div>`
+            : `<div style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:2px;">Gilt seit ${escapeHtml(formatMonthLong(snapshot.salaryEffectiveFrom || snapshot.monthKey))}</div>`}
         </div>
         <button class="btn btn-secondary btn-sm" data-action="edit-salary">${icon('edit', 14)} Ändern</button>
       </div>

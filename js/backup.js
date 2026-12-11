@@ -2,7 +2,7 @@
 // cash-map — JSON Backup Export, Validation & Safe Restore
 // ==========================================================================
 
-import { getTodayISO, roundCents, getCurrentMonthKey } from './format.js';
+import { getTodayISO, roundCents, getCurrentMonthKey, formatPlainNumber } from './format.js';
 
 export const BACKUP_FORMAT_VERSION = 1;
 
@@ -71,6 +71,50 @@ export async function exportBackupFile(state, { preferShare = false } = {}) {
   }, 400);
 
   return { method: 'download', filename };
+}
+
+/**
+ * Exports all transactions as Excel/Apple-Numbers-friendly German CSV (UTF-8 BOM, ';' delimiter).
+ */
+export function buildTransactionsCsv(state) {
+  const catMap = new Map((state.categories || []).map((c) => [c.id, c.name]));
+  const esc = (v) => {
+    const s = String(v ?? '');
+    return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const header = ['Datum', 'Typ', 'Kategorie', 'Von Topf', 'In Topf', 'Betrag (EUR)', 'Notiz'].join(';');
+  const sorted = [...(state.transactions || [])].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const rows = sorted.map((tx) => {
+    const typeLabel = tx.type === 'income' ? 'Einnahme' : tx.type === 'transfer' ? 'Umbuchung' : 'Ausgabe';
+    const signedAmt = tx.type === 'expense' ? -Math.abs(tx.amount) : Math.abs(tx.amount);
+    return [
+      tx.date || '',
+      typeLabel,
+      tx.categoryId ? (catMap.get(tx.categoryId) || '') : '',
+      tx.fromCategoryId ? (catMap.get(tx.fromCategoryId) || '') : '',
+      tx.toCategoryId ? (catMap.get(tx.toCategoryId) || '') : '',
+      formatPlainNumber(signedAmt),
+      tx.note || '',
+    ].map(esc).join(';');
+  });
+  return `\uFEFF${[header, ...rows].join('\r\n')}`;
+}
+
+export async function exportTransactionsCsv(state) {
+  const filename = `cash-map-buchungen-${getTodayISO()}.csv`;
+  const csv = buildTransactionsCsv(state);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, 400);
+  return { filename, count: (state.transactions || []).length };
 }
 
 /**

@@ -78,6 +78,7 @@ class CashMapStore {
       txCategoryFilter: 'all',
       txTypeFilter: 'all',
       analyticsMode: 'plan',
+      trendMode: 'cashflow', // 'cashflow' | 'wealth'
     };
     this._clampSelected();
     this.undoStack = [];
@@ -189,12 +190,39 @@ class CashMapStore {
     this._commit();
   }
 
-  completeOnboarding({ netSalary, categoryBudgets, surplusTargets, startMonth }) {
+  completeOnboarding({ netSalary, categories, categoryBudgets, surplusTargets, startMonth }) {
     const m = startMonth || getCurrentMonthKey();
     this.state.settings.startMonth = m;
     this.state.settings.onboardingCompleted = true;
     this.state.salaryHistory = [{ effectiveFrom: m, amount: roundCents(netSalary) }];
-    if (categoryBudgets && typeof categoryBudgets === 'object') {
+
+    if (Array.isArray(categories) && categories.length > 0) {
+      const validIds = new Set(categories.map((c) => c.id));
+      this.state.categories = categories.map((c, idx) => {
+        const isFixed = Boolean(c.isFixed);
+        const amt = roundCents(Math.max(0, Number(c.budget ?? c.budgetHistory?.[0]?.amount ?? 0)));
+        const target = c.surplusTargetId && c.surplusTargetId !== c.id && validIds.has(c.surplusTargetId)
+          ? c.surplusTargetId
+          : null;
+        return {
+          id: c.id || uid('cat'),
+          name: String(c.name || `Kategorie ${idx + 1}`).trim(),
+          icon: c.icon || 'wallet',
+          color: c.color || '#5B8CFF',
+          group: ['fixed', 'daily', 'reserve', 'invest'].includes(c.group) ? c.group : 'daily',
+          isFixed,
+          bookingDay: isFixed ? clampDay(c.bookingDay || 1) : null,
+          rollover: c.rollover !== false,
+          surplusTargetId: target,
+          initialBalance: roundCents(c.initialBalance || 0),
+          goalAmount: c.goalAmount && Number(c.goalAmount) > 0 ? roundCents(c.goalAmount) : null,
+          note: String(c.note || '').trim(),
+          order: idx,
+          archived: false,
+          budgetHistory: [{ effectiveFrom: m, amount: amt }],
+        };
+      });
+    } else if (categoryBudgets && typeof categoryBudgets === 'object') {
       for (const cat of this.state.categories) {
         if (Object.prototype.hasOwnProperty.call(categoryBudgets, cat.id)) {
           cat.budgetHistory = [{ effectiveFrom: m, amount: roundCents(categoryBudgets[cat.id]) }];
@@ -271,6 +299,17 @@ class CashMapStore {
     }
   }
 
+  removeSalaryEntry(effectiveFrom) {
+    const hist = this.state.salaryHistory || [];
+    if (hist.length <= 1) return false;
+    const next = hist.filter((h) => h.effectiveFrom !== effectiveFrom);
+    if (next.length === 0 || next.length === hist.length) return false;
+    this._pushUndo('Gehaltsstufe entfernt');
+    this.state.salaryHistory = next;
+    this._commit();
+    return true;
+  }
+
   // ---- Category Management ----
   /**
    * silent=true saves without re-rendering (used while typing in the Plan tab,
@@ -340,6 +379,15 @@ class CashMapStore {
     } else {
       const maxOrder = this.state.categories.reduce((m, c) => Math.max(m, c.order ?? 0), -1);
       const start = this.state.settings.startMonth || monthKey;
+      const amt = roundCents(catData.budget || 0);
+      // If added in a later month, keep past months at 0 € so history is never distorted retroactively
+      const budgetHistory = compareMonthKeys(monthKey, start) > 0
+        ? [
+            { effectiveFrom: start, amount: 0 },
+            { effectiveFrom: monthKey, amount: amt },
+          ]
+        : [{ effectiveFrom: start, amount: amt }];
+
       this.state.categories.push({
         id: uid('cat'),
         name: catData.name.trim(),
@@ -355,7 +403,7 @@ class CashMapStore {
         note: (catData.note || '').trim(),
         order: maxOrder + 1,
         archived: false,
-        budgetHistory: [{ effectiveFrom: start, amount: roundCents(catData.budget || 0) }],
+        budgetHistory,
       });
     }
     this._commit();
@@ -432,11 +480,13 @@ class CashMapStore {
     const now = new Date().toISOString();
     for (const item of statList) {
       const day = Math.min(item.bookingDay || 1, dim);
+      const amt = roundCents(item.customAmount !== undefined ? item.customAmount : item.budget);
+      if (amt <= 0) continue;
       this.state.transactions.push({
         id: uid('tx'),
         type: 'expense',
         date: `${monthKey}-${String(day).padStart(2, '0')}`,
-        amount: roundCents(item.budget),
+        amount: amt,
         categoryId: item.category.id,
         fromCategoryId: null,
         toCategoryId: null,

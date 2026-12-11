@@ -194,10 +194,15 @@ export function renderCashFlowSankey(snapshot, { mode = 'plan', privacy = false 
 
     const shortLabel = t.label.length > 22 ? `${t.label.slice(0, 21)}…` : t.label;
     const tMidY = t.y + t.h / 2;
+    const isCatNode = !String(t.id).startsWith('_');
+    const clickAttrs = isCatNode ? `data-open-category="${escapeHtml(t.id)}" class="sankey-node-clickable"` : '';
     nodesSvg.push(`
-      <rect x="${t.x}" y="${t.y.toFixed(1)}" width="${nodeW}" height="${t.h.toFixed(1)}" rx="4" fill="${t.color}" />
-      <text x="${t.x + nodeW + 8}" y="${(tMidY - 2).toFixed(1)}" class="sankey-node-label">${escapeHtml(shortLabel)}</text>
-      <text x="${t.x + nodeW + 8}" y="${(tMidY + 10.5).toFixed(1)}" class="sankey-node-val">${escapeHtml(formatMoney(t.amount, { privacy, compact: true }))}</text>
+      <g ${clickAttrs}>
+        <rect x="${t.x}" y="${t.y.toFixed(1)}" width="${width - t.x - 4}" height="${t.h.toFixed(1)}" rx="6" fill="transparent" />
+        <rect x="${t.x}" y="${t.y.toFixed(1)}" width="${nodeW}" height="${t.h.toFixed(1)}" rx="4" fill="${t.color}" />
+        <text x="${t.x + nodeW + 8}" y="${(tMidY - 2).toFixed(1)}" class="sankey-node-label">${escapeHtml(shortLabel)}</text>
+        <text x="${t.x + nodeW + 8}" y="${(tMidY + 10.5).toFixed(1)}" class="sankey-node-val">${escapeHtml(formatMoney(t.amount, { privacy, compact: true }))}</text>
+      </g>
     `);
   }
 
@@ -258,7 +263,7 @@ export function renderSpendingDonut(snapshot, { privacy = false } = {}) {
     .map((item) => {
       const pct = Math.round((item.netSpent / total) * 100);
       return `
-        <div class="legend-item">
+        <div class="legend-item" data-open-category="${item.category.id}" style="cursor:pointer;">
           <div class="legend-left">
             <span class="legend-dot" style="background:${item.category.color}"></span>
             <span class="legend-name">${escapeHtml(item.category.name)}</span>
@@ -300,7 +305,8 @@ export function renderSpendingDonut(snapshot, { privacy = false } = {}) {
 }
 
 /**
- * Renders 6-Month Cashflow Comparison (Einnahmen vs. Ausgaben) + Total Pot trend line.
+ * Renders Cashflow Comparison (Einnahmen vs. Ausgaben) across recent months.
+ * Each month column is clickable to jump directly to that month.
  */
 export function renderSixMonthChart(series, { privacy = false } = {}) {
   const width = 420;
@@ -321,7 +327,6 @@ export function renderSixMonthChart(series, { privacy = false } = {}) {
   const barW = Math.min(18, groupW * 0.28);
   const gap = 4;
 
-  // Horizontal guide lines
   const gridLines = [0, 0.5, 1].map((f) => {
     const y = padT + plotH * (1 - f);
     return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${width - padR}" y2="${y.toFixed(1)}" class="chart-grid-line" />`;
@@ -337,7 +342,8 @@ export function renderSixMonthChart(series, { privacy = false } = {}) {
     const isLast = idx === series.length - 1;
 
     return `
-      <g>
+      <g class="chart-bar-clickable" data-goto-month="${snap.monthKey}">
+        <rect x="${(padL + idx * groupW).toFixed(1)}" y="${padT}" width="${groupW.toFixed(1)}" height="${plotH + 22}" fill="transparent" />
         <rect x="${(cx - barW - gap / 2).toFixed(1)}" y="${incY.toFixed(1)}" width="${barW}" height="${incH.toFixed(1)}" rx="5" fill="#5B8CFF" opacity="${isLast ? '1' : '0.68'}" />
         <rect x="${(cx + gap / 2).toFixed(1)}" y="${outY.toFixed(1)}" width="${barW}" height="${outH.toFixed(1)}" rx="5" fill="${isOver ? '#FF5C77' : '#10D99B'}" opacity="${isLast ? '1' : '0.78'}" />
         <text x="${cx.toFixed(1)}" y="${height - 8}" text-anchor="middle" class="chart-axis-label" style="${isLast ? 'fill:var(--text-primary);font-weight:750;' : ''}">${escapeHtml(formatMonthNameOnly(snap.monthKey))}</text>
@@ -345,11 +351,10 @@ export function renderSixMonthChart(series, { privacy = false } = {}) {
     `;
   });
 
-  const latest = series[series.length - 1];
   const avgOut = roundCents(series.reduce((s, x) => s + x.netOutflow, 0) / series.length);
 
   return `
-    <svg class="bar-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="6-Monats-Verlauf">
+    <svg class="bar-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Cashflow-Verlauf">
       ${gridLines.join('')}
       ${bars.join('')}
     </svg>
@@ -359,6 +364,96 @@ export function renderSixMonthChart(series, { privacy = false } = {}) {
         <span class="chart-legend-chip"><span class="legend-dot" style="background:#10D99B"></span>Ausgaben</span>
       </div>
       <div class="text-dim" style="font-size:var(--text-xs);">Ø Ausgaben: <strong class="money" style="color:var(--text-primary);">${escapeHtml(formatMoney(avgOut, { privacy, compact: true }))}</strong></div>
+    </div>
+  `;
+}
+
+/**
+ * Renders Wealth Growth Area/Line Chart (Gesamt-Kategoriekonten + Kumuliert investiert).
+ */
+export function renderWealthGrowthChart(series, { privacy = false } = {}) {
+  const width = 420;
+  const height = 175;
+  const padL = 22;
+  const padR = 22;
+  const padT = 24;
+  const padB = 28;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+
+  const vals = series.map((s) => ({
+    monthKey: s.monthKey,
+    pots: roundCents(s.totalPotBalance),
+    invested: roundCents(s.cumulativeInvested),
+    total: roundCents(s.totalPotBalance + s.cumulativeInvested),
+  }));
+
+  const minVal = Math.min(0, ...vals.map((v) => Math.min(v.pots, v.invested)));
+  const maxVal = Math.max(100, ...vals.map((v) => Math.max(v.pots, v.invested)));
+  const range = Math.max(1, maxVal - minVal);
+
+  const xOf = (idx) => (vals.length === 1 ? padL + plotW / 2 : padL + (idx / (vals.length - 1)) * plotW);
+  const yOf = (v) => padT + plotH - ((v - minVal) / range) * plotH;
+  const zeroY = yOf(0);
+
+  const gridLines = [0, 0.5, 1].map((f) => {
+    const y = padT + plotH * (1 - f);
+    return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${width - padR}" y2="${y.toFixed(1)}" class="chart-grid-line" />`;
+  });
+
+  const potPts = vals.map((v, i) => ({ x: xOf(i), y: yOf(v.pots), val: v.pots, mk: v.monthKey }));
+  const invPts = vals.map((v, i) => ({ x: xOf(i), y: yOf(v.invested), val: v.invested, mk: v.monthKey }));
+
+  const linePath = (pts) =>
+    pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+
+  const potLine = potPts.length > 1 ? `<path d="${linePath(potPts)}" fill="none" stroke="#10D99B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />` : '';
+  const potArea = potPts.length > 1
+    ? `<path d="${linePath(potPts)} L ${potPts[potPts.length - 1].x.toFixed(1)} ${zeroY.toFixed(1)} L ${potPts[0].x.toFixed(1)} ${zeroY.toFixed(1)} Z" fill="url(#wealthPotGrad)" />`
+    : '';
+  const hasInvest = vals.some((v) => v.invested > 0);
+  const invLine = hasInvest && invPts.length > 1
+    ? `<path d="${linePath(invPts)}" fill="none" stroke="#A78BFA" stroke-width="2.2" stroke-dasharray="5 3" stroke-linecap="round" stroke-linejoin="round" />`
+    : '';
+
+  const dotsSvg = potPts
+    .map((p, idx) => {
+      const isLast = idx === potPts.length - 1;
+      const showVal = isLast || idx === 0;
+      const ip = invPts[idx];
+      return `
+        <g class="chart-bar-clickable" data-goto-month="${p.mk}">
+          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isLast ? '4.8' : '3.4'}" fill="#10D99B" stroke="var(--surface-1)" stroke-width="1.8" />
+          ${hasInvest ? `<circle cx="${ip.x.toFixed(1)}" cy="${ip.y.toFixed(1)}" r="${isLast ? '4.2' : '3'}" fill="#A78BFA" stroke="var(--surface-1)" stroke-width="1.6" />` : ''}
+          ${showVal ? `<text x="${p.x.toFixed(1)}" y="${(p.y - 9).toFixed(1)}" text-anchor="${idx === 0 && potPts.length > 1 ? 'start' : isLast && potPts.length > 1 ? 'end' : 'middle'}" class="chart-axis-label" style="fill:var(--positive);font-weight:700;">${escapeHtml(formatMoney(p.val, { privacy, compact: true }))}</text>` : ''}
+          <text x="${p.x.toFixed(1)}" y="${height - 8}" text-anchor="middle" class="chart-axis-label" style="${isLast ? 'fill:var(--text-primary);font-weight:750;' : ''}">${escapeHtml(formatMonthNameOnly(p.mk))}</text>
+        </g>
+      `;
+    })
+    .join('');
+
+  const latest = vals[vals.length - 1];
+
+  return `
+    <svg class="bar-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Vermögens- und Topfwachstum">
+      <defs>
+        <linearGradient id="wealthPotGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#10D99B" stop-opacity="0.28"/>
+          <stop offset="100%" stop-color="#10D99B" stop-opacity="0.01"/>
+        </linearGradient>
+      </defs>
+      ${gridLines.join('')}
+      ${potArea}
+      ${invLine}
+      ${potLine}
+      ${dotsSvg}
+    </svg>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+      <div class="chart-legend-inline">
+        <span class="chart-legend-chip"><span class="legend-dot" style="background:#10D99B"></span>Töpfe</span>
+        ${hasInvest ? `<span class="chart-legend-chip"><span class="legend-dot" style="background:#A78BFA"></span>Investiert (kum.)</span>` : ''}
+      </div>
+      <div class="text-dim" style="font-size:var(--text-xs);">Zusammen: <strong class="money text-pos">${escapeHtml(formatMoney(latest.total, { privacy, compact: true }))}</strong></div>
     </div>
   `;
 }

@@ -83,14 +83,15 @@
 }
 
 .hero-eyebrow {
-  font-size: var(--text-xs);
-  font-weight: 600;
+  font-size: 0.7rem;
+  font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: rgba(244, 247, 252, 0.65);
   display: flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
 }
 
 .hero-pill {
@@ -136,8 +137,18 @@
   margin-bottom: 16px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 6px 10px;
+}
+
+.hero-quote-chip {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  font-size: 0.71rem;
+  white-space: nowrap;
 }
 
 .hero-metrics {
@@ -834,6 +845,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
+  min-height: 20px;
 }
 
 .input, .select, .textarea {
@@ -956,7 +969,7 @@
 .sheet-root {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: 110;
   pointer-events: none;
   display: flex;
   align-items: flex-end;
@@ -2143,6 +2156,7 @@ input[type="month"].input {
   font-weight: 650;
   white-space: nowrap;
   max-width: 100%;
+  overflow: hidden;
   background: var(--surface-2);
   color: var(--text-tertiary);
   border: 1px solid var(--border-subtle);
@@ -2163,4 +2177,111 @@ input[type="month"].input {
   margin-left: 2px;
   opacity: 0.65;
   font-size: 0.72rem;
+}
+
+/* Onboarding remove & add category controls */
+.ob-del-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  transition: all var(--dur-fast) ease;
+}
+
+.ob-del-btn:hover {
+  color: var(--negative);
+  background: var(--negative-soft);
+  border-color: var(--negative-border);
+}
+
+.ob-del-btn:active {
+  transform: scale(0.9);
+}
+
+.ob-add-btn {
+  width: 100%;
+  padding: 13px 16px;
+  border-radius: var(--radius-md);
+  border: 1.5px dashed var(--border-strong);
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface-1));
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background var(--dur-fast) ease, transform var(--dur-fast) ease;
+}
+
+.ob-add-btn:hover {
+  background: var(--accent-soft);
+}
+
+.ob-add-btn:active {
+  transform: scale(0.98);
+}
+
+/* ==========================================================================
+   v1.4 — Quick-Date Pills (Heute / Gestern) & Dauerauftrag Checklist Sheet
+   ========================================================================== */
+
+.date-quick-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.date-quick-pill {
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1.3;
+  background: var(--surface-2);
+  color: var(--text-tertiary);
+  border: 1px solid var(--border-subtle);
+  transition: all var(--dur-fast) ease;
+}
+
+.date-quick-pill.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.date-quick-pill:active {
+  transform: scale(0.93);
+}
+
+.recurring-check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  opacity: 0.62;
+  transition: opacity var(--dur-fast) ease, border-color var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+
+.recurring-check-row.is-checked {
+  opacity: 1;
+  background: var(--surface-1);
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border-subtle));
+}
+
+.rec-checkbox {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+  cursor: pointer;
 }

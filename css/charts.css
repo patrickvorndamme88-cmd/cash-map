@@ -72,6 +72,53 @@
   font-variant-numeric: tabular-nums;
 }
 
+.sankey-node-clickable {
+  cursor: pointer;
+}
+
+.sankey-node-clickable:hover .sankey-node-label {
+  fill: var(--accent);
+}
+
+.chart-bar-clickable {
+  cursor: pointer;
+}
+
+.chart-bar-clickable:hover rect {
+  opacity: 1 !important;
+}
+
+.annual-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.annual-tile {
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+}
+
+.annual-tile-label {
+  font-size: 0.68rem;
+  font-weight: 650;
+  color: var(--text-tertiary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.annual-tile-val {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  margin-top: 3px;
+  color: var(--text-primary);
+}
+
 /* ---- Donut Chart + Legend ---- */
 .donut-layout {
   display: grid;
