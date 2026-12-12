@@ -30,7 +30,7 @@ const DEFAULT_NOTE_HINTS = {
   cat_sauna: ['Therme', 'Abendtarif', 'Tageskarte'],
   cat_kleidung: ['Kleidung', 'Schuhe', 'Jacke'],
   cat_ruecklage_fix: ['Rundfunkbeitrag', 'KFZ-Versicherung', 'Haftpflicht'],
-  cat_puffer: ['Geschenk', 'Apotheke', 'Ungeplant'],
+  cat_puffer: ['Anschaffung', 'Technik', 'Geschenk', 'Ungeplant'],
 };
 
 function getQuickNoteChips(transactions, txType, categoryId) {
@@ -1002,7 +1002,7 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
             surplusMode === 'forward'
               ? 'Neuer Monat startet frisch beim Budget – Ungenutztes fließt automatisch in deinen Ziel-Topf.'
               : surplusMode === 'self'
-                ? 'Ideal für jährliche Kosten (z. B. Versicherungen) & Rücklagen – Guthaben bleibt in dieser Kategorie.'
+                ? 'Ideal für jährliche Fixkosten (z. B. Versicherungen) & Anschaffungen – Guthaben bleibt in dieser Kategorie.'
                 : 'Startet jeden Monat wieder bei 0 € ohne Übertrag.'
           }</div>
         </div>
@@ -1070,7 +1070,7 @@ export function createSheetManager(sheetRoot, store, { onToast }) {
               sh.textContent = surplusMode === 'forward'
                 ? 'Neuer Monat startet frisch beim Budget – Ungenutztes fließt automatisch in deinen Ziel-Topf.'
                 : surplusMode === 'self'
-                  ? 'Ideal für jährliche Kosten (z. B. Versicherungen) & Rücklagen – Guthaben bleibt in dieser Kategorie.'
+                  ? 'Ideal für jährliche Fixkosten (z. B. Versicherungen) & Anschaffungen – Guthaben bleibt in dieser Kategorie.'
                   : 'Startet jeden Monat wieder bei 0 € ohne Übertrag.';
             }
           });

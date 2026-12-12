@@ -29,7 +29,8 @@ function clampDay(d) {
  */
 export function migrateState(s) {
   const defaults = createInitialState();
-  s.schemaVersion = 1;
+  const prevSchema = Number(s.schemaVersion) || 1;
+  s.schemaVersion = 2;
   s.settings = { ...defaults.settings, ...(s.settings || {}) };
   if (!Array.isArray(s.salaryHistory) || s.salaryHistory.length === 0) s.salaryHistory = defaults.salaryHistory;
   if (!s.salaryOverrides || typeof s.salaryOverrides !== 'object') s.salaryOverrides = {};
@@ -39,6 +40,15 @@ export function migrateState(s) {
     else if (c.bookingDay === undefined) c.bookingDay = null;
     if (c.surplusTargetId === undefined) {
       c.surplusTargetId = !s.settings.onboardingCompleted && c.id === 'cat_sauna' ? 'cat_puffer' : null;
+    }
+    // Schema v1 -> v2: annual fixed-cost reserve belongs in "Fixkosten" (without monthly Dauerauftrag)
+    if (prevSchema < 2) {
+      if (c.id === 'cat_ruecklage_fix' && c.group === 'reserve') {
+        c.group = 'fixed';
+      }
+      if (c.id === 'cat_puffer' && c.note === 'Flexibles Sicherheitsnetz & Ungeplantes') {
+        c.note = 'Größere & unregelmäßige Käufe (z. B. Laptop) & Ungeplantes';
+      }
     }
     if (!Array.isArray(c.budgetHistory) || c.budgetHistory.length === 0) {
       c.budgetHistory = [{ effectiveFrom: s.settings.startMonth, amount: 0 }];

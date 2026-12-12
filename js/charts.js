@@ -37,7 +37,7 @@ export function renderCashFlowSankey(snapshot, { mode = 'plan', privacy = false 
       targets.push({
         id: '_unallocated',
         label: 'Noch nicht verteilt',
-        group: 'reserve',
+        group: '_unallocated',
         amount: snapshot.unallocatedSalary,
         color: '#64748B',
       });
@@ -56,7 +56,7 @@ export function renderCashFlowSankey(snapshot, { mode = 'plan', privacy = false 
       targets.push({
         id: '_saved',
         label: 'Gespart (in Töpfe)',
-        group: 'reserve',
+        group: '_saved',
         amount: snapshot.monthlyCashflowDiff,
         color: '#10D99B',
       });
@@ -65,12 +65,17 @@ export function renderCashFlowSankey(snapshot, { mode = 'plan', privacy = false 
 
   targets.sort((a, b) => b.amount - a.amount);
 
-  // Build middle nodes (groups) — same names & order as everywhere else in the app
-  const groupOrder = CATEGORY_GROUPS.map((g) => ({
-    id: g.id,
-    label: g.id === 'reserve' && !isPlan ? 'Rücklagen & Plus' : g.short,
-    color: g.color,
-  }));
+  // Build middle nodes (groups) — same names & order as everywhere else in the app,
+  // with separate clean nodes for unallocated salary or unspent pot savings.
+  const groupOrder = [
+    ...CATEGORY_GROUPS.map((g) => ({
+      id: g.id,
+      label: g.short,
+      color: g.color,
+    })),
+    { id: '_saved', label: 'In Töpfe', color: '#10D99B' },
+    { id: '_unallocated', label: 'Noch frei', color: '#64748B' },
+  ];
 
   const groups = groupOrder
     .map((g) => {

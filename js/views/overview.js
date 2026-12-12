@@ -70,7 +70,7 @@ function renderFutureBanner(state, snapshot) {
         <div class="action-banner-icon">${icon('calendar', 18)}</div>
         <div>
           <div class="action-banner-title">Prognose für ${escapeHtml(formatMonthLong(snapshot.monthKey))}</div>
-          <div class="action-banner-sub">Daueraufträge &amp; Budgets sind als ausgegeben eingeplant, Rücklagen wachsen weiter. Ideal zum Vorplanen.</div>
+          <div class="action-banner-sub">Daueraufträge &amp; Alltagsbudgets sind als ausgegeben eingeplant, Anspartöpfe wachsen weiter. Ideal zum Vorplanen.</div>
         </div>
       </div>
     </div>

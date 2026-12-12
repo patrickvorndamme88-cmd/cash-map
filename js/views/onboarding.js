@@ -175,7 +175,7 @@ export function mountOnboarding(rootEl, store, { sheets, onRequestImport, onToas
               <div class="action-banner-icon">${icon('piggy', 19)}</div>
               <div>
                 <div style="font-weight:700;font-size:var(--text-sm);">Wachsende Töpfe &amp; smarte Überschüsse</div>
-                <div style="font-size:var(--text-xs);color:var(--text-secondary);margin-top:2px;">Rücklagen wie Versicherungen oder Auto sparen im eigenen Topf an – bei Kategorien wie Sauna wandert Ungenutztes automatisch in deinen Puffer.</div>
+                <div style="font-size:var(--text-xs);color:var(--text-secondary);margin-top:2px;">Jährliche Fixkosten, Auto oder Anschaffungen sparen im eigenen Topf an – bei Kategorien wie Sauna wandert Ungenutztes automatisch in deinen Puffer.</div>
               </div>
             </div>
             <div class="feature-pill-item">

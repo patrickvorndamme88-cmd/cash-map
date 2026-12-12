@@ -3,10 +3,11 @@
 // ==========================================================================
 //
 // Two independent concepts (kept strictly separate everywhere in the app):
-//   • GROUP  (category.group)  = WOFÜR das Geld ist  → Fixkosten, Alltag, Rücklagen, Investieren
+//   • GROUP  (category.group)  = WOFÜR das Geld ist  → Fixkosten (inkl. jährl.), Alltag, Anschaffungen & Puffer, Investieren
 //   • DAUERAUFTRAG (category.isFixed + bookingDay) = WIE gebucht wird → fester Monatsbetrag,
 //     den der Monatsstart-Assistent mit einem Tipp bucht. Kann in JEDER Gruppe vorkommen
-//     (z. B. Miete in "Fixkosten", ETF-Sparplan in "Sparen & Investieren").
+//     (z. B. Miete als Dauerauftrag & jährliche Versicherungen ohne Dauerauftrag beide in "Fixkosten",
+//     ETF-Sparplan als Dauerauftrag in "Sparen & Investieren").
 //   (Das Datenfeld heißt aus Kompatibilitätsgründen mit alten Backups weiterhin `isFixed`.)
 
 import { getCurrentMonthKey, shiftMonthKey, uid } from './format.js';
@@ -14,31 +15,31 @@ import { getCurrentMonthKey, shiftMonthKey, uid } from './format.js';
 export const CATEGORY_GROUPS = [
   {
     id: 'fixed',
-    label: 'Fixkosten & Abos',
+    label: 'Fixkosten',
     short: 'Fixkosten',
     color: '#5B8CFF',
-    hint: 'Laufende Kosten wie Miete, Verträge & Abos',
+    hint: 'Monatliche & jährliche Pflichtkosten (Miete, Abos, Versicherungen, Steuern)',
   },
   {
     id: 'daily',
     label: 'Alltag & Lifestyle',
     short: 'Alltag',
     color: '#10D99B',
-    hint: 'Variable Ausgaben, die du selbst steuerst',
+    hint: 'Laufende variable Ausgaben, die du selbst steuerst',
   },
   {
     id: 'reserve',
-    label: 'Rücklagen & Puffer',
-    short: 'Rücklagen',
+    label: 'Anschaffungen & Puffer',
+    short: 'Anschaffungen',
     color: '#F5B942',
-    hint: 'Geld, das für später angespart wird',
+    hint: 'Größere & unregelmäßige Käufe (z. B. Laptop, Urlaub) & Ungeplantes',
   },
   {
     id: 'invest',
     label: 'Sparen & Investieren',
     short: 'Investieren',
     color: '#A78BFA',
-    hint: 'Vermögensaufbau, z. B. ETF- oder Aktiensparplan',
+    hint: 'Langfristiger Vermögensaufbau, z. B. ETF- oder Aktiensparplan',
   },
 ];
 
@@ -61,13 +62,13 @@ export function createDefaultCategories(startMonth = getCurrentMonthKey()) {
     { id: 'cat_ernaehrung', name: 'Ernährung & Hygiene', icon: 'cart', color: '#10D99B', group: 'daily', budget: 420, isFixed: false, goalAmount: null, note: 'Supermarkt, Drogerie & Alltag' },
     { id: 'cat_auto', name: 'Auto (Benzin & Reparaturen)', icon: 'car', color: '#F59E0B', group: 'daily', budget: 260, isFixed: false, goalAmount: 1000, note: 'Tanken, Werkstatt, Reifen & TÜV' },
     { id: 'cat_aktien', name: 'Aktiensparplan', icon: 'trending', color: '#A78BFA', group: 'invest', budget: 500, isFixed: true, goalAmount: null, note: 'Monatlicher ETF- & Aktiensparplan' },
-    { id: 'cat_ruecklage_fix', name: 'Rücklage jährliche Fixkosten', icon: 'shield', color: '#2DD4BF', group: 'reserve', budget: 180, isFixed: false, goalAmount: 2160, note: 'KFZ-Versicherung, GEZ, Haftpflicht, Steuern' },
+    { id: 'cat_ruecklage_fix', name: 'Rücklage jährliche Fixkosten', icon: 'shield', color: '#2DD4BF', group: 'fixed', budget: 180, isFixed: false, goalAmount: 2160, note: 'KFZ-Versicherung, GEZ, Haftpflicht, Steuern (jährlich)' },
     { id: 'cat_kleidung', name: 'Kleidung', icon: 'shirt', color: '#F472B6', group: 'daily', budget: 90, isFixed: false, goalAmount: null, surplusTargetId: null, note: 'Mode, Schuhe & Jacken' },
     { id: 'cat_sauna', name: 'Sauna', icon: 'sauna', color: '#FB7185', group: 'daily', budget: 65, isFixed: false, goalAmount: null, surplusTargetId: 'cat_puffer', note: 'Therme, Sauna & Entspannung' },
     { id: 'cat_fitness', name: 'Fitnessstudio', icon: 'dumbbell', color: '#38BDF8', group: 'fixed', budget: 45, isFixed: true, goalAmount: null, note: 'Monatlicher Mitgliedsbeitrag' },
     { id: 'cat_handy', name: 'Handytarif', icon: 'smartphone', color: '#6366F1', group: 'fixed', budget: 25, isFixed: true, goalAmount: null, note: 'Mobilfunkvertrag' },
     { id: 'cat_cloud', name: 'Cloudspeicher', icon: 'cloud', color: '#84CC16', group: 'fixed', budget: 15, isFixed: true, goalAmount: null, note: 'iCloud+ / Google One / Backup' },
-    { id: 'cat_puffer', name: 'Puffer', icon: 'lifebuoy', color: '#F97316', group: 'reserve', budget: 450, isFixed: false, goalAmount: 3000, note: 'Flexibles Sicherheitsnetz & Ungeplantes' },
+    { id: 'cat_puffer', name: 'Puffer', icon: 'lifebuoy', color: '#F97316', group: 'reserve', budget: 450, isFixed: false, goalAmount: 3000, note: 'Größere & unregelmäßige Käufe (z. B. Laptop) & Ungeplantes' },
   ];
 
   return defs.map((d, idx) => ({
@@ -91,7 +92,7 @@ export function createDefaultCategories(startMonth = getCurrentMonthKey()) {
 
 export function createInitialState(startMonth = getCurrentMonthKey(), netSalary = 3000) {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     settings: {
       theme: 'auto', // 'auto' | 'dark' | 'light'
       privacyMode: false,

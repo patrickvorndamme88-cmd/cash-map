@@ -104,7 +104,7 @@ function renderExplainer() {
         <div class="explainer-title">Dauerauftrag = <em>wie</em> gebucht wird</div>
         <div class="explainer-row">
           <span class="explainer-icon">${icon('repeat', 14)}</span>
-          <div>Ein fester Betrag an einem festen Tag – unabhängig von der Gruppe. So ist die Miete ein Dauerauftrag in <strong>Fixkosten</strong> und dein Aktiensparplan einer in <strong>Sparen &amp; Investieren</strong>.</div>
+          <div>Ein fester Betrag an einem festen Tag – unabhängig von der Gruppe. So sind <strong>Miete</strong> (Dauerauftrag) und <strong>jährliche Fixkosten</strong> (wachsender Topf) beide in <strong>Fixkosten</strong>, dein Aktiensparplan als Dauerauftrag in <strong>Sparen &amp; Investieren</strong>.</div>
         </div>
         <div class="explainer-title">Überschuss am Monatsende: Eigener Topf vs. Weiterleiten</div>
         <div class="explainer-row">

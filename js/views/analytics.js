@@ -100,7 +100,7 @@ export function renderAnalyticsView(state, ui, snapshot) {
       </div>
 
       <div class="stat-card">
-        <div class="stat-label">Topf-Rücklagen gesamt</div>
+        <div class="stat-label">Kategoriekonten gesamt</div>
         <div class="stat-val money ${snapshot.totalPotBalance >= 0 ? 'text-pos' : 'text-neg'}">
           ${escapeHtml(formatMoney(snapshot.totalPotBalance, { privacy, compact: true }))}
         </div>

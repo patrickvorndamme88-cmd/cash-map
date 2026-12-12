@@ -204,7 +204,7 @@ export function openSettingsSheet(sheetManager, store, { onRequestImport, onToas
     </div>
 
     <div style="text-align:center;font-size:0.7rem;color:var(--text-tertiary);padding-top:4px;">
-      cash-map PWA v1.4 · 100 % lokal auf deinem Gerät gespeichert
+      cash-map PWA v1.5 · 100 % lokal auf deinem Gerät gespeichert
     </div>
   `;
 

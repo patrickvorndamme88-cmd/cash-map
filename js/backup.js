@@ -16,7 +16,7 @@ export function buildBackupPayload(state) {
     backupVersion: BACKUP_FORMAT_VERSION,
     exportedAt: new Date().toISOString(),
     data: {
-      schemaVersion: state.schemaVersion || 1,
+      schemaVersion: state.schemaVersion || 2,
       settings: { ...state.settings },
       salaryHistory: state.salaryHistory || [],
       salaryOverrides: state.salaryOverrides || {},
@@ -175,6 +175,7 @@ export function parseAndValidateBackup(rawText) {
 
   const rawStart = String(payload.settings?.startMonth || '');
   const defaultMonth = /^\d{4}-\d{2}$/.test(rawStart) ? rawStart : getCurrentMonthKey();
+  const srcSchema = Number(payload.schemaVersion) || 1;
 
   // Normalize categories cleanly
   const normalizedCategories = payload.categories.map((c, idx) => {
@@ -185,19 +186,29 @@ export function parseAndValidateBackup(rawText) {
         }))
       : [{ effectiveFrom: defaultMonth, amount: roundCents(Number(c.monthlyBudget) || 0) }];
 
+    const id = String(c.id || `cat_imp_${idx}`);
+    let group = ['fixed', 'daily', 'reserve', 'invest'].includes(c.group) ? c.group : 'daily';
+    let note = String(c.note || '');
+    if (srcSchema < 2) {
+      if (id === 'cat_ruecklage_fix' && group === 'reserve') group = 'fixed';
+      if (id === 'cat_puffer' && note === 'Flexibles Sicherheitsnetz & Ungeplantes') {
+        note = 'Größere & unregelmäßige Käufe (z. B. Laptop) & Ungeplantes';
+      }
+    }
+
     return {
-      id: String(c.id || `cat_imp_${idx}`),
+      id,
       name: String(c.name || `Kategorie ${idx + 1}`).slice(0, 60),
       icon: String(c.icon || 'wallet'),
       color: String(c.color || '#5B8CFF'),
-      group: ['fixed', 'daily', 'reserve', 'invest'].includes(c.group) ? c.group : 'daily',
+      group,
       isFixed: Boolean(c.isFixed),
       bookingDay: c.isFixed ? Math.min(28, Math.max(1, Math.round(Number(c.bookingDay) || 1))) : null,
       rollover: c.rollover !== false,
       surplusTargetId: c.surplusTargetId ? String(c.surplusTargetId) : null,
       initialBalance: roundCents(Number(c.initialBalance) || 0),
       goalAmount: c.goalAmount && Number(c.goalAmount) > 0 ? roundCents(Number(c.goalAmount)) : null,
-      note: String(c.note || ''),
+      note,
       order: typeof c.order === 'number' ? c.order : idx,
       archived: Boolean(c.archived),
       budgetHistory: budgetHist,
@@ -239,7 +250,7 @@ export function parseAndValidateBackup(rawText) {
   }
 
   const normalizedState = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     settings: {
       theme: ['auto', 'dark', 'light'].includes(payload.settings?.theme) ? payload.settings.theme : 'auto',
       privacyMode: Boolean(payload.settings?.privacyMode),

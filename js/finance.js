@@ -226,7 +226,8 @@ export function computeMonthSnapshot(state, targetMonth) {
       const actualSpent = spentMap.get(cat.id) || 0;
       const hasActivity = txCountMap.has(cat.id);
       const isCleanFutureStart = mk === timelineStart && compareMonthKeys(timelineStart, currentKey) > 0;
-      const isProjected = isFutureMonth && !isCleanFutureStart && !hasActivity && cat.group !== 'reserve' && budget > 0;
+      const isAccumulatingPot = cat.group === 'reserve' || (cat.group === 'fixed' && !cat.isFixed && cat.rollover);
+      const isProjected = isFutureMonth && !isCleanFutureStart && !hasActivity && !isAccumulatingPot && budget > 0;
       const spent = isProjected ? budget : actualSpent;
       const catIncome = catIncomeMap.get(cat.id) || 0;
       const transfersIn = transferInMap.get(cat.id) || 0;
@@ -447,7 +448,7 @@ export function computeMonthRecap(state, monthKey) {
   const withBudget = snapshot.categories.filter((s) => s.budget > 0);
   const onPlan = withBudget.filter((s) => s.monthDiff >= -0.005).length;
   const activeSaved = [...snapshot.categories]
-    .filter((s) => !s.isRecurring && s.category.group !== 'reserve' && s.monthDiff > 0)
+    .filter((s) => !s.isRecurring && s.category.group !== 'reserve' && s.category.group !== 'fixed' && s.monthDiff > 0)
     .sort((a, b) => b.monthDiff - a.monthDiff);
   const reserveSaved = [...snapshot.categories]
     .filter((s) => !s.isRecurring && s.monthDiff > 0)
