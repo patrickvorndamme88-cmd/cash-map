@@ -49,12 +49,12 @@
 
 .sankey-link {
   fill: none;
-  stroke-opacity: 0.34;
+  stroke-opacity: 0.38;
   transition: stroke-opacity 180ms ease;
 }
 
 .sankey-link:hover {
-  stroke-opacity: 0.65;
+  stroke-opacity: 0.68;
 }
 
 .sankey-node-label {

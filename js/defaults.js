@@ -3,7 +3,7 @@
 // ==========================================================================
 //
 // Two independent concepts (kept strictly separate everywhere in the app):
-//   • GROUP  (category.group)  = WOFÜR das Geld ist  → Fixkosten (inkl. jährl.), Alltag, Anschaffungen & Puffer, Investieren
+//   • GROUP  (category.group)  = WOFÜR das Geld ist  → Fixkosten (inkl. jährl.), Alltag, Sonstiges, Investieren
 //   • DAUERAUFTRAG (category.isFixed + bookingDay) = WIE gebucht wird → fester Monatsbetrag,
 //     den der Monatsstart-Assistent mit einem Tipp bucht. Kann in JEDER Gruppe vorkommen
 //     (z. B. Miete als Dauerauftrag & jährliche Versicherungen ohne Dauerauftrag beide in "Fixkosten",
@@ -24,15 +24,15 @@ export const CATEGORY_GROUPS = [
     id: 'daily',
     label: 'Alltag & Lifestyle',
     short: 'Alltag',
-    color: '#10D99B',
+    color: '#F59E0B',
     hint: 'Laufende variable Ausgaben, die du selbst steuerst',
   },
   {
     id: 'reserve',
-    label: 'Anschaffungen & Puffer',
-    short: 'Anschaffungen',
-    color: '#F5B942',
-    hint: 'Größere & unregelmäßige Käufe (z. B. Laptop, Urlaub) & Ungeplantes',
+    label: 'Sonstiges',
+    short: 'Sonstiges',
+    color: '#06B6D4',
+    hint: 'Puffer, Urlaub, größere Käufe & alles, was flexibel dazukommt',
   },
   {
     id: 'invest',

@@ -147,6 +147,7 @@ export function renderCashFlowSankey(snapshot, { mode = 'plan', privacy = false 
 
   const linksSvg = [];
   const nodesSvg = [];
+  const linkDefs = [];
 
   // Source node
   const isOverIncome = !isPlan && snapshot.netOutflow > snapshot.totalIncome + 0.01;
@@ -181,10 +182,10 @@ export function renderCashFlowSankey(snapshot, { mode = 'plan', privacy = false 
     `);
   }
 
-  // Links: Groups -> Targets
-  for (const t of targetNodes) {
+  // Links: Groups -> Targets (smooth gradient from group color into category color)
+  targetNodes.forEach((t, idx) => {
     const g = groupNodes.find((gn) => gn.id === t.group);
-    if (!g) continue;
+    if (!g) return;
     const segH = Math.max(2, (t.amount / g.total) * g.h);
     const y0 = g.outCursor + segH / 2;
     g.outCursor += segH;
@@ -193,8 +194,16 @@ export function renderCashFlowSankey(snapshot, { mode = 'plan', privacy = false 
     const x0 = g.x + nodeW;
     const x1 = t.x;
     const cx = (x0 + x1) / 2;
+    let strokeAttr = t.color;
+    if (g.color.toLowerCase() !== t.color.toLowerCase()) {
+      const gid = `sankeyLink_${isPlan ? 'p' : 'a'}_${idx}`;
+      linkDefs.push(
+        `<linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="${x0}" y1="0" x2="${x1}" y2="0"><stop offset="0%" stop-color="${g.color}"/><stop offset="100%" stop-color="${t.color}"/></linearGradient>`
+      );
+      strokeAttr = `url(#${gid})`;
+    }
     linksSvg.push(
-      `<path class="sankey-link" d="M ${x0} ${y0.toFixed(1)} C ${cx} ${y0.toFixed(1)}, ${cx} ${y1.toFixed(1)}, ${x1} ${y1.toFixed(1)}" stroke="${t.color}" stroke-width="${Math.max(2, Math.min(segH, t.h)).toFixed(1)}" />`
+      `<path class="sankey-link" d="M ${x0} ${y0.toFixed(1)} C ${cx} ${y0.toFixed(1)}, ${cx} ${y1.toFixed(1)}, ${x1} ${y1.toFixed(1)}" stroke="${strokeAttr}" stroke-width="${Math.max(2, Math.min(segH, t.h)).toFixed(1)}" />`
     );
 
     const shortLabel = t.label.length > 22 ? `${t.label.slice(0, 21)}…` : t.label;
@@ -209,7 +218,7 @@ export function renderCashFlowSankey(snapshot, { mode = 'plan', privacy = false 
         <text x="${t.x + nodeW + 8}" y="${(tMidY + 10.5).toFixed(1)}" class="sankey-node-val">${escapeHtml(formatMoney(t.amount, { privacy, compact: true }))}</text>
       </g>
     `);
-  }
+  });
 
   return `
     <div class="sankey-wrap">
@@ -219,6 +228,7 @@ export function renderCashFlowSankey(snapshot, { mode = 'plan', privacy = false 
             <stop offset="0%" stop-color="#5B8CFF"/>
             <stop offset="100%" stop-color="#10D99B"/>
           </linearGradient>
+          ${linkDefs.join('')}
         </defs>
         ${linksSvg.join('')}
         ${nodesSvg.join('')}

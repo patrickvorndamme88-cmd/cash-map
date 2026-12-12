@@ -2,7 +2,7 @@
 // cash-map — Offline-First Service Worker (GitHub Pages Subpath Compatible)
 // ==========================================================================
 
-const CACHE_NAME = 'cash-map-v1.5.0';
+const CACHE_NAME = 'cash-map-v1.5.1';
 
 const PRECACHE_ASSETS = [
   './',
